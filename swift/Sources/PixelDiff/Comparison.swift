@@ -1,0 +1,161 @@
+import CPixelDiff
+import Foundation
+
+/// Entry points of the library.
+public enum PixelDiff {
+    /// Version of the Zig core.
+    public static var version: String { Core.version }
+
+    /// Compares `actual` against `expected`.
+    public static func compare(expected: PixelImage, actual: PixelImage, options: CompareOptions = CompareOptions()) throws -> Comparison {
+        try validate(options)
+        var raw = pd_options()
+        pd_options_init(&raw)
+        raw.threshold = options.threshold
+        raw.ignore_antialiasing = options.ignoreAntialiasing
+        raw.max_diff_pixels = options.maxDiffPixels.map(Int64.init) ?? unset
+        raw.max_diff_ratio = options.maxDiffRatio ?? Double(unset)
+        raw.merge_distance = UInt32(options.mergeDistance)
+        raw.max_regions = UInt32(options.maxRegions)
+        let rects = options.ignoreRegions.map {
+            pd_rect(x: Int32(clamping: $0.x), y: Int32(clamping: $0.y), width: Int32(clamping: $0.width), height: Int32(clamping: $0.height))
+        }
+        var out: OpaquePointer?
+        let status = rects.withUnsafeBufferPointer { buffer in
+            raw.ignore_regions = buffer.baseAddress
+            raw.ignore_region_count = buffer.count
+            return pd_compare(expected.handle, actual.handle, &raw, &out)
+        }
+        try Core.check(status)
+        return Comparison(handle: out!)
+    }
+
+    /// Loads two image files and compares them.
+    public static func compare(expected: URL, actual: URL, options: CompareOptions = CompareOptions()) throws -> Comparison {
+        try compare(expected: PixelImage.load(contentsOf: expected), actual: PixelImage.load(contentsOf: actual), options: options)
+    }
+
+    private static let unset: Int64 = -1
+
+    static func validate(_ options: CompareOptions) throws {
+        guard (0...1).contains(options.threshold) else { throw PixelDiffError.invalidOptions("threshold must be in [0, 1]") }
+        if let ratio = options.maxDiffRatio, !(0...1).contains(ratio) {
+            throw PixelDiffError.invalidOptions("maxDiffRatio must be in [0, 1]")
+        }
+        if let pixels = options.maxDiffPixels, pixels < 0 { throw PixelDiffError.invalidOptions("maxDiffPixels must be >= 0") }
+        guard options.mergeDistance >= 0, options.maxRegions >= 0 else {
+            throw PixelDiffError.invalidOptions("mergeDistance and maxRegions must be >= 0")
+        }
+    }
+}
+
+/// Source image of a region crop.
+public enum CropSource: Sendable {
+    case expected
+    case actual
+    case diff
+
+    var raw: pd_crop_source {
+        switch self {
+        case .expected: PD_CROP_EXPECTED
+        case .actual: PD_CROP_ACTUAL
+        case .diff: PD_CROP_DIFF
+        }
+    }
+}
+
+/// A finished comparison: the result plus renderers for the diff artifacts.
+public final class Comparison: @unchecked Sendable {
+    // The core result is immutable after creation, so rendering from several threads is safe.
+    private let handle: OpaquePointer
+    public let result: CompareResult
+
+    init(handle: OpaquePointer) {
+        self.handle = handle
+        result = Comparison.readResult(handle)
+    }
+
+    deinit { pd_result_free(handle) }
+
+    /// Expected | Actual | Diff composite PNG with a metrics header.
+    public func diffPNG(title: String = "") throws -> Data {
+        var buffer = pd_buffer()
+        try Core.check(title.withCString { pd_result_render_png(handle, $0, &buffer) })
+        return Core.take(&buffer)
+    }
+
+    /// Self-contained HTML viewer (side by side, slider, onion skin, zoom, region list).
+    public func diffHTML(title: String = "") throws -> Data {
+        var buffer = pd_buffer()
+        try Core.check(title.withCString { pd_result_render_html(handle, $0, &buffer) })
+        return Core.take(&buffer)
+    }
+
+    /// The core's result JSON (sorted keys, deterministic).
+    public func coreJSON(title: String = "") throws -> Data {
+        var buffer = pd_buffer()
+        try Core.check(title.withCString { pd_result_json(handle, $0, &buffer) })
+        return Core.take(&buffer)
+    }
+
+    /// PNG crop of a region (with a small context margin).
+    public func cropPNG(regionIndex: Int, source: CropSource) throws -> Data {
+        var buffer = pd_buffer()
+        try Core.check(pd_result_crop_png(handle, regionIndex, source.raw, &buffer))
+        return Core.take(&buffer)
+    }
+
+    private static func readResult(_ handle: OpaquePointer) -> CompareResult {
+        var summary = pd_summary()
+        pd_result_summary(handle, &summary)
+        var regions: [DiffRegion] = []
+        for index in 0..<summary.region_count {
+            var region = pd_region()
+            guard pd_result_region(handle, index, &region) == PD_OK else { continue }
+            var description = pd_buffer()
+            let text = pd_result_region_description(handle, index, &description) == PD_OK
+                ? String(decoding: Core.take(&description), as: UTF8.self) : ""
+            regions.append(DiffRegion(
+                id: Int(region.id),
+                kind: DiffKind(rawValue: String(cString: pd_kind_name(region.kind))) ?? .shapeChange,
+                bounds: PixelRect(x: Int(region.x), y: Int(region.y), width: Int(region.width), height: Int(region.height)),
+                pixelCount: Int(region.pixel_count),
+                areaRatio: region.area_ratio,
+                confidence: region.confidence,
+                colorExpected: color(region.color_expected),
+                colorActual: color(region.color_actual),
+                deltaE: region.delta_e,
+                dx: Int(region.dx),
+                dy: Int(region.dy),
+                scaleX: region.scale_x,
+                scaleY: region.scale_y,
+                sizeExpected: PixelSize(width: Int(region.from_width), height: Int(region.from_height)),
+                sizeActual: PixelSize(width: Int(region.to_width), height: Int(region.to_height)),
+                countsAsFailure: region.counts_as_failure,
+                description: text
+            ))
+        }
+        let reason: FailureReason = switch summary.reason {
+        case PD_REASON_SIZE_MISMATCH: .sizeMismatch
+        case PD_REASON_PIXELS_DIFFER: .pixelsDiffer
+        default: .none
+        }
+        return CompareResult(
+            passed: summary.passed,
+            reason: reason,
+            canvasSize: PixelSize(width: Int(summary.width), height: Int(summary.height)),
+            expectedSize: PixelSize(width: Int(summary.expected_width), height: Int(summary.expected_height)),
+            actualSize: PixelSize(width: Int(summary.actual_width), height: Int(summary.actual_height)),
+            diffPixels: Int(summary.diff_pixels),
+            antialiasedPixels: Int(summary.antialiased_pixels),
+            ignoredPixels: Int(summary.ignored_pixels),
+            diffRatio: summary.diff_ratio,
+            regions: regions,
+            omittedRegions: Int(summary.omitted_regions)
+        )
+    }
+
+    private static func color(_ c: pd_color) -> RGBAColor {
+        RGBAColor(red: c.r, green: c.g, blue: c.b, alpha: c.a)
+    }
+}
