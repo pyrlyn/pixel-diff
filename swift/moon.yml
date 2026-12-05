@@ -9,19 +9,24 @@ fileGroups:
     - 'Sources/**/*'
     - 'Tests/**/*'
     - '/Package.swift'
-    - '/Artifacts/**/*'
+    - '/release/**/*'
 
 tasks:
+  # Every task builds the core from source (see Package.swift); consumers use the release asset.
   build:
     command: 'swift build'
     deps: ['^:build']
     inputs: ['@group(sources)']
+    env:
+      PIXELDIFF_LOCAL_CORE: '1'
     options:
       runFromWorkspaceRoot: true
   test:
     command: 'swift test'
     deps: ['^:build']
     inputs: ['@group(sources)', '/docs/agent-report.schema.json']
+    env:
+      PIXELDIFF_LOCAL_CORE: '1'
     options:
       runFromWorkspaceRoot: true
   # Same tests through Xcode's build system.
@@ -29,6 +34,8 @@ tasks:
     command: 'xcodebuild test -scheme PixelDiff-Package -destination platform=macOS -derivedDataPath build/DerivedData'
     deps: ['^:build']
     inputs: ['@group(sources)', '/docs/agent-report.schema.json']
+    env:
+      PIXELDIFF_LOCAL_CORE: '1'
     options:
       runFromWorkspaceRoot: true
       runInCI: false
@@ -38,5 +45,7 @@ tasks:
     deps: ['^:build']
     inputs: ['@group(sources)']
     outputs: ['/.build/release/pixeldiff']
+    env:
+      PIXELDIFF_LOCAL_CORE: '1'
     options:
       runFromWorkspaceRoot: true

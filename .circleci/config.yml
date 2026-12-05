@@ -1,0 +1,57 @@
+# Generated from ci/pipeline.cue by ci/generate.sh. Do not edit.
+version: "2.1"
+jobs:
+  moon:
+    macos:
+      xcode: 27.1.0
+    resource_class: m4pro.medium
+    steps:
+      - checkout
+      - run:
+          name: Install mise v2026.12.1
+          command: |-
+            set -eu
+            tmp=$(mktemp -d)
+            trap 'rm -rf "$tmp"' EXIT
+            curl -fsSL https://github.com/jdx/mise/releases/download/v2026.12.1/mise-v2026.12.1-macos-arm64.tar.gz -o "$tmp/mise.tar.gz"
+            printf "%s  %s\n" "6e4146328883ab8de77476e7944ee8003e623b3eaede36912ade3f2869ee1e58" "$tmp/mise.tar.gz" | shasum -a 256 -c -
+            mkdir -p "$HOME/.local"
+            tar -xz -C "$HOME/.local" -f "$tmp/mise.tar.gz" --strip-components=1 mise/bin/mise
+            echo 'export PATH="$HOME/.local/bin:$PATH"' >> "$BASH_ENV"
+            "$HOME/.local/bin/mise" --version
+      - run:
+          name: Install pinned tools (zig, moon, cue)
+          command: |-
+            set -eu
+            mise trust
+            mise install
+      - run:
+          name: Fetch main
+          command: git fetch origin main:refs/remotes/origin/main || true
+      - run:
+          name: Run moon ci
+          command: mise exec -- moon ci
+  generated:
+    docker:
+      - image: cimg/base:stable
+    resource_class: small
+    steps:
+      - checkout
+      - run:
+          name: Install cue 0.18.0
+          command: |-
+            set -eu
+            tmp=$(mktemp -d)
+            trap 'rm -rf "$tmp"' EXIT
+            curl -fsSL https://github.com/cue-lang/cue/releases/download/v0.18.0/cue_v0.18.0_linux_amd64.tar.gz -o "$tmp/cue.tar.gz"
+            printf "%s  %s\n" "6f763cc20c42174344fbead70737714d63a50c3fa7ec71179e67974c4f9c5f81" "$tmp/cue.tar.gz" | sha256sum -c -
+            sudo tar -xz -C /usr/local/bin -f "$tmp/cue.tar.gz" cue
+            cue version
+      - run:
+          name: Check generated CI files
+          command: ci/check.sh
+workflows:
+  pipeline:
+    jobs:
+      - moon
+      - generated

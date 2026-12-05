@@ -1,11 +1,33 @@
 // swift-tools-version: 6.0
+// SPDX-License-Identifier: Apache-2.0
+//
 // pixel-diff: screenshot comparison for macOS tests.
 //
-// The comparison core is written in Zig (core/) and shipped here as a prebuilt
-// static library inside Artifacts/CPixelDiff.xcframework, so consumers that add
-// this package by Git URL do not need a Zig toolchain. Rebuild it with
-// scripts/build-xcframework.sh (or `moon run core:build`).
+// The comparison core is written in Zig (core/) and reaches Swift as a prebuilt universal static
+// library packaged as CPixelDiff.xcframework. Consumers download it from the GitHub Release of the
+// version they depend on (immutable per tag, verified by `checksum`), so they do not need Zig.
+//
+// Local development and CI build the core from source instead: set PIXELDIFF_LOCAL_CORE=1 and the
+// package uses core/zig-out/CPixelDiff.xcframework (made by `moon run core:build` or
+// scripts/build-xcframework.sh). See docs/releasing.md.
+import Foundation
 import PackageDescription
+
+/// Version of the release that carries the prebuilt core. Bump it whenever core/ changes.
+let coreVersion = "0.1.0"
+/// `swift package compute-checksum` of CPixelDiff.xcframework.zip; refreshed by
+/// `moon run core:release-update` (scripts/package-release.py --update-manifest).
+let coreChecksum = "83679fdd346c35007a39892d527d3b08ba9c16ccf4b003bdcf162ff609d1294a"
+
+let useLocalCore = ProcessInfo.processInfo.environment["PIXELDIFF_LOCAL_CORE"] == "1"
+
+let coreTarget: Target = useLocalCore
+    ? .binaryTarget(name: "CPixelDiff", path: "core/zig-out/CPixelDiff.xcframework")
+    : .binaryTarget(
+        name: "CPixelDiff",
+        url: "https://github.com/pyrlyn/pixel-diff/releases/download/\(coreVersion)/CPixelDiff.xcframework.zip",
+        checksum: coreChecksum
+    )
 
 let package = Package(
     name: "PixelDiff",
@@ -16,7 +38,7 @@ let package = Package(
         .executable(name: "pixeldiff", targets: ["PixelDiffCLI"]),
     ],
     targets: [
-        .binaryTarget(name: "CPixelDiff", path: "Artifacts/CPixelDiff.xcframework"),
+        coreTarget,
         .target(
             name: "PixelDiff",
             dependencies: ["CPixelDiff"],

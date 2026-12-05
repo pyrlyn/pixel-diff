@@ -1,3 +1,4 @@
 [tools]
 zig = "0.17.1"
 "aqua:moonrepo/moon" = "2.6.1"
+cue = "0.18.0"

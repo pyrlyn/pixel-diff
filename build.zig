@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Root build for consumers that fetch this repository as a Zig package:
 //!
 //!   zig fetch --save git+https://github.com/pyrlyn/pixel-diff#<commit-or-tag>

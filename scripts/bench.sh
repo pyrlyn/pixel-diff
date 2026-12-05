@@ -8,7 +8,7 @@ work="$root/build/bench"
 mkdir -p "$work"
 cd "$root"
 python3 scripts/make-sample-images.py "$work" --size 2560x1600 >/dev/null
-swift build -c release --product pixeldiff >/dev/null
+PIXELDIFF_LOCAL_CORE=1 swift build -c release --product pixeldiff >/dev/null
 for format in png html; do
     i=0
     while [ "$i" -lt "$runs" ]; do
