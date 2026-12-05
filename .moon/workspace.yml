@@ -1,0 +1,7 @@
+# Moon (moonrepo.dev) workspace: orchestrates the Zig core and the Swift package.
+# Tools (zig, moon) are pinned in mise.toml; run moon through mise, e.g. `mise exec -- moon run :test`.
+projects:
+  core: 'core'
+  swift: 'swift'
+vcs:
+  defaultBranch: 'main'
