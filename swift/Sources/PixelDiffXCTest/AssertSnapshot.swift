@@ -62,40 +62,46 @@ extension XCTestCase {
     /// Renders `view` offscreen and compares it with its baseline.
     @MainActor
     public func assertSnapshot(
-        of view: NSView,
-        named name: String,
-        appearance: SnapshotAppearance = .light,
-        scale: CGFloat = SnapshotRenderer.defaultScale,
-        options: CompareOptions = CompareOptions(),
-        format: DiffOutputFormat? = nil,
-        baselinePolicy: SnapshotVerifier.BaselinePolicy = .automatic,
-        file: StaticString = #filePath,
-        line: UInt = #line
+        of view: NSView, named name: String, appearance: SnapshotAppearance = .light,
+        scale: CGFloat = SnapshotRenderer.defaultScale, options: CompareOptions = CompareOptions(),
+        format: DiffOutputFormat? = nil, baselinePolicy: SnapshotVerifier.BaselinePolicy = .automatic,
+        file: StaticString = #filePath, line: UInt = #line
     ) {
-        do {
-            let image = try SnapshotRenderer.image(of: view, appearance: appearance, scale: scale)
-            try verify(PixelImage(cgImage: image), name: name, appearance: appearance.rawValue, scale: Double(scale), options: options, format: format, baselinePolicy: baselinePolicy, file: file, line: line)
-        } catch {
-            XCTFail("Snapshot '\(name)' could not be taken: \(error)", file: file, line: line)
-        }
+        takeRenderedSnapshot(name, appearance, scale, options, format, baselinePolicy, file, line) {
+            try SnapshotRenderer.image(of: view, appearance: appearance, scale: scale) }
     }
 
     /// Renders a SwiftUI view with `ImageRenderer` and compares it with its baseline.
     @MainActor
     public func assertSnapshot<Content: View>(
-        of view: Content,
-        named name: String,
-        appearance: SnapshotAppearance = .light,
-        scale: CGFloat = SnapshotRenderer.defaultScale,
-        options: CompareOptions = CompareOptions(),
-        format: DiffOutputFormat? = nil,
-        baselinePolicy: SnapshotVerifier.BaselinePolicy = .automatic,
-        file: StaticString = #filePath,
-        line: UInt = #line
+        of view: Content, named name: String, appearance: SnapshotAppearance = .light,
+        scale: CGFloat = SnapshotRenderer.defaultScale, options: CompareOptions = CompareOptions(),
+        format: DiffOutputFormat? = nil, baselinePolicy: SnapshotVerifier.BaselinePolicy = .automatic,
+        file: StaticString = #filePath, line: UInt = #line
+    ) {
+        takeRenderedSnapshot(name, appearance, scale, options, format, baselinePolicy, file, line) {
+            try SnapshotRenderer.image(of: view, appearance: appearance, scale: scale) }
+    }
+
+    @MainActor
+    private func takeRenderedSnapshot(
+        _ name: String,
+        _ appearance: SnapshotAppearance,
+        _ scale: CGFloat,
+        _ options: CompareOptions,
+        _ format: DiffOutputFormat?,
+        _ baselinePolicy: SnapshotVerifier.BaselinePolicy,
+        _ file: StaticString,
+        _ line: UInt,
+        render: () throws -> CGImage
     ) {
         do {
-            let image = try SnapshotRenderer.image(of: view, appearance: appearance, scale: scale)
-            try verify(PixelImage(cgImage: image), name: name, appearance: appearance.rawValue, scale: Double(scale), options: options, format: format, baselinePolicy: baselinePolicy, file: file, line: line)
+            let image = try render()
+            try verify(
+                PixelImage(cgImage: image), name: name, appearance: appearance.rawValue,
+                scale: Double(scale), options: options, format: format,
+                baselinePolicy: baselinePolicy, file: file, line: line
+            )
         } catch {
             XCTFail("Snapshot '\(name)' could not be taken: \(error)", file: file, line: line)
         }
