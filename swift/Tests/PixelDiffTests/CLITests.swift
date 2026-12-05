@@ -1,0 +1,138 @@
+import XCTest
+@testable import PixelDiff
+
+final class CLIParserTests: XCTestCase {
+    func testParsesCompare() throws {
+        let command = try CLIParser.parse([
+            "compare", "e.png", "a.png", "--out", "dir", "--format", "both", "--threshold", "0.2",
+            "--max-diff-pixels", "10", "--max-diff-ratio", "0.01", "--ignore", "1,2,3,4", "--ignore", "5,6,7,8",
+            "--include-aa", "--always", "--name", "card",
+        ])
+        guard case let .compare(args) = command else { return XCTFail("expected compare") }
+        XCTAssertEqual(args.expected, "e.png")
+        XCTAssertEqual(args.actual, "a.png")
+        XCTAssertEqual(args.outputDirectory, "dir")
+        XCTAssertEqual(args.format, "both")
+        XCTAssertEqual(args.options.threshold, 0.2)
+        XCTAssertEqual(args.options.maxDiffPixels, 10)
+        XCTAssertEqual(args.options.maxDiffRatio, 0.01)
+        XCTAssertEqual(args.options.ignoreRegions, [PixelRect(x: 1, y: 2, width: 3, height: 4), PixelRect(x: 5, y: 6, width: 7, height: 8)])
+        XCTAssertFalse(args.options.ignoreAntialiasing)
+        XCTAssertTrue(args.always)
+        XCTAssertEqual(args.name, "card")
+    }
+
+    func testRejectsBadInput() {
+        let bad: [[String]] = [
+            [],
+            ["frobnicate"],
+            ["compare", "e.png", "--out", "d"],
+            ["compare", "e.png", "a.png"],
+            ["compare", "e.png", "a.png", "--out", "d", "--format", "svg"],
+            ["compare", "e.png", "a.png", "--out", "d", "--threshold", "abc"],
+            ["compare", "e.png", "a.png", "--out", "d", "--threshold", "3"],
+            ["compare", "e.png", "a.png", "--out", "d", "--ignore", "1,2"],
+            ["compare", "e.png", "a.png", "--out", "d", "--bogus"],
+            ["compare", "e.png", "a.png", "--out"],
+        ]
+        for arguments in bad {
+            XCTAssertThrowsError(try CLIParser.parse(arguments), "\(arguments)")
+        }
+    }
+
+    func testHelpAndVersion() throws {
+        XCTAssertEqual(try CLIParser.parse(["--help"]), .help)
+        XCTAssertEqual(try CLIParser.parse(["--version"]), .version)
+        XCTAssertEqual(try CLIParser.parse(["summary", "dir"]), .summary(directory: "dir"))
+    }
+}
+
+/// Runs the built `pixeldiff` executable and checks exit codes and written files.
+final class CLIProcessTests: XCTestCase {
+    private func executable() throws -> URL {
+        let products = Bundle(for: CLIProcessTests.self).bundleURL.deletingLastPathComponent()
+        let url = products.appendingPathComponent("pixeldiff")
+        guard FileManager.default.isExecutableFile(atPath: url.path) else {
+            throw XCTSkip("pixeldiff executable not built next to the test bundle (\(url.path))")
+        }
+        return url
+    }
+
+    private func run(_ arguments: [String], environment: [String: String] = [:]) throws -> (code: Int32, output: String) {
+        let process = Process()
+        process.executableURL = try executable()
+        process.arguments = arguments
+        var env = ProcessInfo.processInfo.environment
+        env.removeValue(forKey: DiffOutputFormat.environmentKey)
+        env.merge(environment) { $1 }
+        process.environment = env
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = pipe
+        try process.run()
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        return (process.terminationStatus, String(decoding: data, as: UTF8.self))
+    }
+
+    private func samples() throws -> (dir: URL, expected: String, actual: String) {
+        let dir = try temporaryDirectory()
+        let (expected, actual) = try Canvas.samplePair()
+        let e = dir.appendingPathComponent("expected.png")
+        let a = dir.appendingPathComponent("actual.png")
+        try expected.pngData().write(to: e)
+        try actual.pngData().write(to: a)
+        return (dir, e.path, a.path)
+    }
+
+    func testExitCodes() throws {
+        let s = try samples()
+        let out = s.dir.appendingPathComponent("out")
+        let fail = try run(["compare", s.expected, s.actual, "--out", out.path])
+        XCTAssertEqual(fail.code, CLIExitCode.fail.rawValue, fail.output)
+        XCTAssertTrue(fail.output.contains("colorChange"))
+        XCTAssertTrue(fail.output.contains("shift"))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: out.appendingPathComponent("diff.png").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: out.appendingPathComponent("diff.html").path))
+
+        let pass = try run(["compare", s.expected, s.expected, "--out", s.dir.appendingPathComponent("same").path])
+        XCTAssertEqual(pass.code, CLIExitCode.pass.rawValue, pass.output)
+
+        let missing = try run(["compare", s.expected, "/nonexistent.png", "--out", out.path])
+        XCTAssertEqual(missing.code, CLIExitCode.inputError.rawValue)
+        let usage = try run(["compare", s.expected])
+        XCTAssertEqual(usage.code, CLIExitCode.inputError.rawValue)
+        let corrupt = s.dir.appendingPathComponent("corrupt.png")
+        try Data("not a png".utf8).write(to: corrupt)
+        XCTAssertEqual(try run(["compare", corrupt.path, s.actual, "--out", out.path]).code, CLIExitCode.inputError.rawValue)
+    }
+
+    func testFormatFlagAndEnvironment() throws {
+        let s = try samples()
+        let html = s.dir.appendingPathComponent("html")
+        _ = try run(["compare", s.expected, s.actual, "--out", html.path, "--format", "html"])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: html.appendingPathComponent("diff.html").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: html.appendingPathComponent("diff.png").path))
+
+        let both = s.dir.appendingPathComponent("both")
+        _ = try run(["compare", s.expected, s.actual, "--out", both.path], environment: ["PIXELDIFF_FORMAT": "both"])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: both.appendingPathComponent("diff.html").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: both.appendingPathComponent("diff.png").path))
+
+        let flagWins = s.dir.appendingPathComponent("flag")
+        _ = try run(["compare", s.expected, s.actual, "--out", flagWins.path, "--format", "png"], environment: ["PIXELDIFF_FORMAT": "html"])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: flagWins.appendingPathComponent("diff.html").path))
+
+        let badEnv = try run(["compare", s.expected, s.actual, "--out", flagWins.path], environment: ["PIXELDIFF_FORMAT": "gif"])
+        XCTAssertEqual(badEnv.code, CLIExitCode.inputError.rawValue)
+    }
+
+    func testSummaryCommand() throws {
+        let s = try samples()
+        let root = s.dir.appendingPathComponent("runs")
+        _ = try run(["compare", s.expected, s.actual, "--out", root.appendingPathComponent("one").path])
+        let summary = try run(["summary", root.path])
+        XCTAssertEqual(summary.code, CLIExitCode.fail.rawValue, summary.output)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent("agent-summary.json").path))
+    }
+}

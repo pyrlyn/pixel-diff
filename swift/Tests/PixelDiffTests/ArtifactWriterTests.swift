@@ -1,0 +1,144 @@
+import XCTest
+@testable import PixelDiff
+
+final class ArtifactWriterTests: XCTestCase {
+    private func write(format: DiffOutputFormat, into directory: URL) throws -> ArtifactPaths {
+        let (expected, actual) = try Canvas.samplePair()
+        let comparison = try PixelDiff.compare(expected: expected, actual: actual)
+        let context = ComparisonContext(
+            target: "PixelDiffTests", className: "ArtifactWriterTests", name: "sample",
+            baselinePath: "swift/Tests/PixelDiffTests/__Snapshots__/ArtifactWriterTests/sample.png",
+            rerunCommand: "swift test --filter PixelDiffTests.ArtifactWriterTests",
+            updateBaselineCommand: "PIXELDIFF_RECORD=1 swift test --filter PixelDiffTests.ArtifactWriterTests"
+        )
+        return try ArtifactWriter.write(
+            comparison: comparison, expected: expected, actual: actual, options: CompareOptions(), format: format,
+            context: context, directory: directory, environment: [:]
+        )
+    }
+
+    private func exists(_ url: URL?) -> Bool {
+        guard let url else { return false }
+        return FileManager.default.fileExists(atPath: url.path)
+    }
+
+    func testDefaultPNGWritesOnlyDiffPNG() throws {
+        let dir = try temporaryDirectory()
+        let paths = try write(format: .png, into: dir)
+        XCTAssertTrue(exists(paths.diffPNG))
+        XCTAssertFalse(exists(dir.appendingPathComponent("diff.html")))
+        XCTAssertTrue(exists(paths.report))
+        XCTAssertTrue(exists(paths.reportMarkdown))
+    }
+
+    func testHTMLWritesOnlyDiffHTML() throws {
+        let dir = try temporaryDirectory()
+        let paths = try write(format: .html, into: dir)
+        XCTAssertTrue(exists(paths.diffHTML))
+        XCTAssertFalse(exists(dir.appendingPathComponent("diff.png")))
+        XCTAssertTrue(exists(paths.report))
+    }
+
+    func testBothWritesBothAndReplacesStaleFiles() throws {
+        let dir = try temporaryDirectory()
+        _ = try write(format: .both, into: dir)
+        XCTAssertTrue(exists(dir.appendingPathComponent("diff.png")))
+        XCTAssertTrue(exists(dir.appendingPathComponent("diff.html")))
+        _ = try write(format: .png, into: dir)
+        XCTAssertFalse(exists(dir.appendingPathComponent("diff.html")), "a later png-only run removes the stale html")
+    }
+
+    func testHTMLIsSelfContained() throws {
+        let dir = try temporaryDirectory()
+        let paths = try write(format: .html, into: dir)
+        let html = try String(contentsOf: XCTUnwrap(paths.diffHTML), encoding: .utf8)
+        for forbidden in ["http://", "https://", "//cdn"] { XCTAssertFalse(html.contains(forbidden), forbidden) }
+        XCTAssertTrue(html.contains("data:image/png;base64,"))
+        for mode in ["side", "slider", "onion", "diff"] { XCTAssertTrue(html.contains("data-mode=\"\(mode)\""), mode) }
+        XCTAssertTrue(html.contains("id=\"regions\""))
+        XCTAssertTrue(html.contains("\"kind\":\"shift\""))
+    }
+
+    func testAgentReportMatchesSchemaAndResult() throws {
+        let dir = try temporaryDirectory()
+        let paths = try write(format: .both, into: dir)
+        let data = try Data(contentsOf: paths.report)
+        let errors = try SchemaCheck(url: SchemaCheck.schemaURL()).validate(JSONSerialization.jsonObject(with: data))
+        XCTAssertEqual(errors, [])
+
+        let report = try JSONDecoder().decode(AgentReport.self, from: data)
+        XCTAssertEqual(report.status, .fail)
+        XCTAssertEqual(report.reason, .pixelsDiffer)
+        XCTAssertEqual(report.regions.map(\.id), [1, 2])
+        XCTAssertEqual(report.regions.map(\.kind), [.colorChange, .shift])
+        XCTAssertEqual(report.regions[1].dx, 4)
+        XCTAssertEqual(report.regions[1].dy, 2)
+        XCTAssertNil(report.regions[0].dx)
+        XCTAssertEqual(report.actions.map(\.kind), [.rerun, .updateBaseline, .openDiff])
+        for region in report.regions {
+            let crops = try XCTUnwrap(region.crops)
+            for crop in [crops.expected, crops.actual, crops.diff] { XCTAssertTrue(exists(dir.appendingPathComponent(crop))) }
+        }
+        let markdown = try String(contentsOf: paths.reportMarkdown, encoding: .utf8)
+        XCTAssertTrue(markdown.contains("| 1 | colorChange | 20,20,80,30 |"))
+        XCTAssertTrue(markdown.contains("dx 4, dy 2"))
+    }
+
+    func testOutputIsDeterministic() throws {
+        let dir = try temporaryDirectory()
+        let names = ["diff.png", "diff.html", "agent-report.json", "agent-report.md", "result.json"]
+        _ = try write(format: .both, into: dir)
+        let first = try names.map { try Data(contentsOf: dir.appendingPathComponent($0)) }
+        _ = try write(format: .both, into: dir)
+        let second = try names.map { try Data(contentsOf: dir.appendingPathComponent($0)) }
+        XCTAssertEqual(first, second)
+        let json = try String(contentsOf: dir.appendingPathComponent("agent-report.json"), encoding: .utf8)
+        XCTAssertLessThan(try XCTUnwrap(json.range(of: "\"actions\"")).lowerBound, try XCTUnwrap(json.range(of: "\"environment\"")).lowerBound, "keys are sorted")
+    }
+
+    /// Byte-exact golden files for the sample pair: the core output must not drift silently.
+    /// Set PIXELDIFF_RECORD=1 to rewrite them after an intended change.
+    func testGoldenCoreOutputs() throws {
+        let (expected, actual) = try Canvas.samplePair()
+        let comparison = try PixelDiff.compare(expected: expected, actual: actual)
+        let golden = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Golden")
+        let outputs: [(String, Data)] = try [
+            ("sample-diff.png", comparison.diffPNG(title: "sample")),
+            ("sample-result.json", comparison.coreJSON(title: "sample")),
+        ]
+        for (name, data) in outputs {
+            let url = golden.appendingPathComponent(name)
+            if SnapshotEnvironment.isRecording() || !FileManager.default.fileExists(atPath: url.path) {
+                try FileManager.default.createDirectory(at: golden, withIntermediateDirectories: true)
+                try data.write(to: url)
+                continue
+            }
+            XCTAssertEqual(try Data(contentsOf: url), data, "\(name) differs from the golden file")
+        }
+    }
+
+    func testMissingBaselineReport() throws {
+        let dir = try temporaryDirectory()
+        let image = try Canvas(width: 8, height: 8).image()
+        let paths = try ArtifactWriter.writeMissingBaseline(
+            actual: image, options: CompareOptions(), format: .png,
+            context: ComparisonContext(name: "missing", baselinePath: "x.png"), directory: dir, environment: ["CI": "true"]
+        )
+        let report = try JSONDecoder().decode(AgentReport.self, from: Data(contentsOf: paths.report))
+        XCTAssertEqual(report.reason, .missingBaseline)
+        XCTAssertTrue(report.environment.ci)
+        XCTAssertEqual(try SchemaCheck(url: SchemaCheck.schemaURL()).validate(JSONSerialization.jsonObject(with: Data(contentsOf: paths.report))), [])
+    }
+
+    func testSummaryListsReports() throws {
+        let root = try temporaryDirectory()
+        _ = try write(format: .png, into: root.appendingPathComponent("A/one"))
+        _ = try write(format: .png, into: root.appendingPathComponent("B/two"))
+        let summary = try XCTUnwrap(AgentSummary.write(root: root))
+        XCTAssertEqual(summary.total, 2)
+        XCTAssertEqual(summary.failed, 2)
+        XCTAssertEqual(summary.entries.map(\.report), ["A/one/agent-report.json", "B/two/agent-report.json"])
+        XCTAssertEqual(summary.entries[0].kinds, [.colorChange, .shift])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent("agent-summary.md").path))
+    }
+}

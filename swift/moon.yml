@@ -1,0 +1,42 @@
+# Swift package (Package.swift lives at the repository root so it can be added by Git URL).
+language: 'swift'
+layer: 'library'
+tags: ['swift']
+dependsOn: ['core']
+
+fileGroups:
+  sources:
+    - 'Sources/**/*'
+    - 'Tests/**/*'
+    - '/Package.swift'
+    - '/Artifacts/**/*'
+
+tasks:
+  build:
+    command: 'swift build'
+    deps: ['^:build']
+    inputs: ['@group(sources)']
+    options:
+      runFromWorkspaceRoot: true
+  test:
+    command: 'swift test'
+    deps: ['^:build']
+    inputs: ['@group(sources)', '/docs/agent-report.schema.json']
+    options:
+      runFromWorkspaceRoot: true
+  # Same tests through Xcode's build system.
+  xcodebuild-test:
+    command: 'xcodebuild test -scheme PixelDiff-Package -destination platform=macOS -derivedDataPath build/DerivedData'
+    deps: ['^:build']
+    inputs: ['@group(sources)', '/docs/agent-report.schema.json']
+    options:
+      runFromWorkspaceRoot: true
+      runInCI: false
+  # Release build of the `pixeldiff` CLI (.build/release/pixeldiff).
+  cli:
+    command: 'swift build -c release --product pixeldiff'
+    deps: ['^:build']
+    inputs: ['@group(sources)']
+    outputs: ['/.build/release/pixeldiff']
+    options:
+      runFromWorkspaceRoot: true
