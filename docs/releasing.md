@@ -69,3 +69,9 @@ The same sources and Zig version give the same bytes on any Mac. The printed che
 
 Zig consumers fetch the repository by Git URL (`zig fetch --save git+https://github.com/pyrlyn/pixel-diff#<tag>`)
 and build the core from source, so they need nothing from the release asset.
+
+## CI project
+
+CircleCI runs from `.circleci/config.yml` (generated from `ci/pipeline.cue`). The repository must be
+set up once as a CircleCI project in the `pyrlyn` organization (GitHub App); after that every push
+runs `moon ci` on macOS (Xcode 27.1.0, `m4pro.medium`) and the generated-files drift check.
