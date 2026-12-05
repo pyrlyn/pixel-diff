@@ -73,6 +73,11 @@ baseline fails instead). Later runs compare against it. On failure the message p
 `build/pixeldiff/CardTests/card/diff.png` and `agent-report.json`. Re-record with
 `PIXELDIFF_RECORD=1`. See [docs/snapshot-testing.md](docs/snapshot-testing.md).
 
+For human-reviewed references, pass `baselinePolicy: .readOnly` to `assertSnapshot` or
+`SnapshotVerifier.verify`. Missing baselines produce a **blocked** report and fail the XCTest
+assertion. Recording is disabled even with `PIXELDIFF_RECORD=1`. See the
+[read-only workflow](docs/snapshot-testing.md#read-only-baselines).
+
 ## Diff output format
 
 `png` (default), `html` or `both`. Priority: the `format:` parameter of `assertSnapshot`, then the

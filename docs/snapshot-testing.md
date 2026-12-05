@@ -32,6 +32,25 @@ At most 5 regions are listed in the message; the report has all of them.
 The project root is the nearest directory above the test file that has a `Package.swift`, an
 `.xcodeproj` / `.xcworkspace` or a `.git` entry.
 
+### Read-only baselines
+
+Use this policy when a person must review a candidate image before it becomes a reference.
+
+```swift
+assertSnapshot(of: CardView(), named: "card", baselinePolicy: .readOnly)
+```
+
+All four XCTest overloads accept the parameter. The default `.automatic` keeps the existing
+local and CI recording rules. With `.readOnly`, both automatic recording and explicit
+`PIXELDIFF_RECORD=1` are disabled. Keep the reference outside the per-case artifact directory.
+
+Custom runners can pass the same argument to `SnapshotVerifier.verify`. Handle the additional
+`.blocked(message:artifacts:)` outcome as a non-pass. A missing reference produces an actual
+PNG and reports with status `blocked` and reason `missingBaseline`. There is no comparison
+or update action. XCTest uses `XCTFail` so the check cannot silently succeed. Review and
+install the candidate separately. An existing reference still produces a match or a mismatch.
+Clients with exhaustive switches over `Outcome` or `AgentReport.Status` must handle `.blocked`.
+
 ### Artifacts
 
 | File | Content |

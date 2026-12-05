@@ -79,3 +79,55 @@ final class SnapshotVerifierTests: XCTestCase {
         XCTAssertEqual(loc.artifactDirectory.standardizedFileURL, app.appendingPathComponent("build/pixeldiff/BTests/b").standardizedFileURL)
     }
 }
+
+extension SnapshotVerifierTests {
+    func testReadOnlyMissingIsBlockedEvenWithRecordingEnabled() throws {
+        let image = try Canvas(width: 8, height: 8).image()
+        var request = context
+        request.updateBaselineCommand = "do-not-run"
+        for env in [[:], ["CI": "true"], ["PIXELDIFF_RECORD": "1"], ["CI": "1", "PIXELDIFF_RECORD": "1"]] {
+            let loc = location(in: try temporaryDirectory())
+            let outcome = try SnapshotVerifier.verify(
+                actual: image, location: loc, options: .init(), format: .both,
+                context: request, baselinePolicy: .readOnly, environment: env
+            )
+            guard case let .blocked(message, paths) = outcome else { return XCTFail("Expected blocked") }
+            XCTAssertTrue(message.contains("Blocked"))
+            XCTAssertFalse(FileManager.default.fileExists(atPath: loc.baseline.path))
+            XCTAssertEqual(try PixelImage.load(contentsOf: paths.actual).rgba, image.rgba)
+            let report = try JSONDecoder().decode(AgentReport.self, from: Data(contentsOf: paths.report))
+            let json = try JSONSerialization.jsonObject(with: Data(contentsOf: paths.report))
+            XCTAssertEqual(try SchemaCheck(url: SchemaCheck.schemaURL()).validate(json), [])
+            XCTAssertEqual(report.status, .blocked)
+            XCTAssertEqual(report.reason, .missingBaseline)
+            XCTAssertFalse(report.result.passed)
+            XCTAssertNil(paths.diffPNG)
+            XCTAssertFalse(report.markdown().contains("do-not-run"))
+            let summary = try XCTUnwrap(AgentSummary.collect(root: loc.summaryRoot))
+            XCTAssertEqual(summary.blocked, 1)
+            XCTAssertEqual(summary.failed, 1)
+        }
+    }
+
+    func testReadOnlyComparesExistingBaselineAndNeverReplacesIt() throws {
+        var loc = location(in: try temporaryDirectory())
+        let (expected, actual) = try Canvas.samplePair()
+        let original = try expected.pngData()
+        try FileManager.default.createDirectory(at: loc.baseline.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try original.write(to: loc.baseline)
+        func check(_ image: PixelImage) throws -> SnapshotVerifier.Outcome {
+            try SnapshotVerifier.verify(
+                actual: image, location: loc, options: .init(), format: .png,
+                context: context, baselinePolicy: .readOnly, environment: ["PIXELDIFF_RECORD": "1"]
+            )
+        }
+        XCTAssertEqual(try check(expected), .matched(artifacts: nil))
+        guard case let .failed(_, paths) = try check(actual) else { return XCTFail("Expected mismatch") }
+        XCTAssertNotNil(paths.diffPNG)
+        XCTAssertFalse(try String(contentsOf: paths.reportMarkdown, encoding: .utf8).contains("updateBaseline"))
+        XCTAssertEqual(try Data(contentsOf: loc.baseline), original)
+        loc.artifactDirectory = loc.baseline.deletingLastPathComponent()
+        XCTAssertThrowsError(try check(actual))
+        XCTAssertEqual(try Data(contentsOf: loc.baseline), original)
+    }
+}

@@ -17,7 +17,7 @@ code or accept a new baseline without looking at images.
 | `schemaVersion` | Report format version (1) |
 | `tool` | `{ "name": "pixel-diff", "version": "0.1.0" }` |
 | `test` | `target`, `className`, `name`, `file`, `line` of the failing test (CLI: `name` only) |
-| `status` | `pass` or `fail` |
+| `status` | `pass`, `fail` or `blocked` |
 | `reason` | `none`, `pixelsDiffer`, `sizeMismatch` or `missingBaseline` |
 | `paths` | Artifact paths relative to the report folder; `baseline` is relative to the package root |
 | `environment` | `os`, `architecture`, `ci`, and for rendered views `appearance` and `scale` |
@@ -26,6 +26,10 @@ code or accept a new baseline without looking at images.
 | `regions` | One entry per changed region (below) |
 | `actions` | Commands: `rerun`, `updateBaseline`, `openDiff` |
 | `hints` | Short English suggestions derived from the region kinds |
+
+Read-only verification reports a missing baseline as **blocked** with reason **missingBaseline**.
+The result has passed=false, no expected size and zero measured differences because no comparison took place.
+The summary counts blocked checks in failed so command-line gates stay non-green.
 
 ## Regions
 

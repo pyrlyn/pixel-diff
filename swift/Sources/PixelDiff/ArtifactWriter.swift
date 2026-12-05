@@ -147,7 +147,7 @@ public enum ArtifactWriter {
             ),
             regions: regions,
             actions: actions(context: context, paths: paths, directory: directory),
-            hints: AgentReport.hints(for: result, reason: result.reason)
+            hints: AgentReport.hints(for: result, reason: result.reason, canRecord: context.updateBaselineCommand != nil)
         )
         try report.jsonData().write(to: paths.report, options: .atomic)
         try Data(report.markdown().utf8).write(to: paths.reportMarkdown, options: .atomic)
@@ -162,8 +162,11 @@ public enum ArtifactWriter {
         format: DiffOutputFormat,
         context: ComparisonContext,
         directory: URL,
-        environment: [String: String] = ProcessInfo.processInfo.environment
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        blocked: Bool = false
     ) throws -> ArtifactPaths {
+        var context = context
+        if blocked { context.updateBaselineCommand = nil }
         try prepare(directory)
         let paths = ArtifactPaths(
             directory: directory,
@@ -177,7 +180,7 @@ public enum ArtifactWriter {
             schemaVersion: AgentReport.currentSchemaVersion,
             tool: .init(name: toolName, version: PixelDiff.version),
             test: .init(target: context.target, className: context.className, name: context.name, file: context.file, line: context.line),
-            status: .fail,
+            status: blocked ? .blocked : .fail,
             reason: .missingBaseline,
             paths: .init(
                 baseline: context.baselinePath, expected: nil, actual: FileName.actual, diffPNG: nil, diffHTML: nil,
@@ -186,12 +189,12 @@ public enum ArtifactWriter {
             environment: AgentReport.environment(appearance: context.appearance, scale: context.scale, processEnvironment: environment),
             options: optionsInfo(options, format: format),
             result: .init(
-                passed: false, diffPixels: actual.width * actual.height, diffRatio: 1, antialiasedPixels: 0, ignoredPixels: 0,
+                passed: false, diffPixels: blocked ? 0 : actual.width * actual.height, diffRatio: blocked ? 0 : 1, antialiasedPixels: 0, ignoredPixels: 0,
                 regionCount: 0, omittedRegions: 0, expectedSize: nil, actualSize: size
             ),
             regions: [],
             actions: actions(context: context, paths: paths, directory: directory),
-            hints: AgentReport.hints(for: nil, reason: .missingBaseline)
+            hints: blocked ? ["Review actual.png separately. The baseline is read-only."] : AgentReport.hints(for: nil, reason: .missingBaseline)
         )
         try report.jsonData().write(to: paths.report, options: .atomic)
         try Data(report.markdown().utf8).write(to: paths.reportMarkdown, options: .atomic)

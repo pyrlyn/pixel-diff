@@ -68,12 +68,13 @@ extension XCTestCase {
         scale: CGFloat = SnapshotRenderer.defaultScale,
         options: CompareOptions = CompareOptions(),
         format: DiffOutputFormat? = nil,
+        baselinePolicy: SnapshotVerifier.BaselinePolicy = .automatic,
         file: StaticString = #filePath,
         line: UInt = #line
     ) {
         do {
             let image = try SnapshotRenderer.image(of: view, appearance: appearance, scale: scale)
-            try verify(PixelImage(cgImage: image), name: name, appearance: appearance.rawValue, scale: Double(scale), options: options, format: format, file: file, line: line)
+            try verify(PixelImage(cgImage: image), name: name, appearance: appearance.rawValue, scale: Double(scale), options: options, format: format, baselinePolicy: baselinePolicy, file: file, line: line)
         } catch {
             XCTFail("Snapshot '\(name)' could not be taken: \(error)", file: file, line: line)
         }
@@ -88,12 +89,13 @@ extension XCTestCase {
         scale: CGFloat = SnapshotRenderer.defaultScale,
         options: CompareOptions = CompareOptions(),
         format: DiffOutputFormat? = nil,
+        baselinePolicy: SnapshotVerifier.BaselinePolicy = .automatic,
         file: StaticString = #filePath,
         line: UInt = #line
     ) {
         do {
             let image = try SnapshotRenderer.image(of: view, appearance: appearance, scale: scale)
-            try verify(PixelImage(cgImage: image), name: name, appearance: appearance.rawValue, scale: Double(scale), options: options, format: format, file: file, line: line)
+            try verify(PixelImage(cgImage: image), name: name, appearance: appearance.rawValue, scale: Double(scale), options: options, format: format, baselinePolicy: baselinePolicy, file: file, line: line)
         } catch {
             XCTFail("Snapshot '\(name)' could not be taken: \(error)", file: file, line: line)
         }
@@ -105,6 +107,7 @@ extension XCTestCase {
         named name: String,
         options: CompareOptions = CompareOptions(),
         format: DiffOutputFormat? = nil,
+        baselinePolicy: SnapshotVerifier.BaselinePolicy = .automatic,
         file: StaticString = #filePath,
         line: UInt = #line
     ) {
@@ -113,7 +116,7 @@ extension XCTestCase {
             XCTFail("Snapshot '\(name)': the NSImage has no bitmap representation", file: file, line: line)
             return
         }
-        assertSnapshot(of: cgImage, named: name, options: options, format: format, file: file, line: line)
+        assertSnapshot(of: cgImage, named: name, options: options, format: format, baselinePolicy: baselinePolicy, file: file, line: line)
     }
 
     /// Compares an image with its baseline.
@@ -122,11 +125,12 @@ extension XCTestCase {
         named name: String,
         options: CompareOptions = CompareOptions(),
         format: DiffOutputFormat? = nil,
+        baselinePolicy: SnapshotVerifier.BaselinePolicy = .automatic,
         file: StaticString = #filePath,
         line: UInt = #line
     ) {
         do {
-            try verify(PixelImage(cgImage: image), name: name, appearance: nil, scale: nil, options: options, format: format, file: file, line: line)
+            try verify(PixelImage(cgImage: image), name: name, appearance: nil, scale: nil, options: options, format: format, baselinePolicy: baselinePolicy, file: file, line: line)
         } catch {
             XCTFail("Snapshot '\(name)' failed: \(error)", file: file, line: line)
         }
@@ -134,7 +138,7 @@ extension XCTestCase {
 
     private func verify(
         _ actual: PixelImage, name: String, appearance: String?, scale: Double?, options: CompareOptions,
-        format: DiffOutputFormat?, file: StaticString, line: UInt
+        format: DiffOutputFormat?, baselinePolicy: SnapshotVerifier.BaselinePolicy, file: StaticString, line: UInt
     ) throws {
         let environment = ProcessInfo.processInfo.environment
         let resolvedFormat = try DiffOutputFormat.resolve(parameter: format, cliValue: nil, environment: environment)
@@ -158,7 +162,8 @@ extension XCTestCase {
             scale: scale
         )
         let outcome = try SnapshotVerifier.verify(
-            actual: actual, location: location, options: options, format: resolvedFormat, context: context, environment: environment
+            actual: actual, location: location, options: options, format: resolvedFormat, context: context,
+            baselinePolicy: baselinePolicy, environment: environment
         )
         switch outcome {
         case .matched:
@@ -166,7 +171,7 @@ extension XCTestCase {
         case let .recorded(baseline, wasMissing):
             let why = wasMissing ? "no baseline existed" : "\(SnapshotEnvironment.recordKey) is set"
             print("pixel-diff: recorded \(baseline.path) (\(why))")
-        case let .failed(message, _):
+        case let .failed(message, _), let .blocked(message, _):
             XCTFail(message, file: file, line: line)
         }
     }

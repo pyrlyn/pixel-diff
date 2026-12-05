@@ -25,6 +25,7 @@ public struct AgentReport: Codable, Equatable, Sendable {
     public enum Status: String, Codable, Sendable {
         case pass
         case fail
+        case blocked
     }
 
     public struct Tool: Codable, Equatable, Sendable {
@@ -209,7 +210,7 @@ extension AgentReport {
     }
 
     /// Fact-based hints derived only from the regions (no guessing about the code base).
-    static func hints(for result: CompareResult?, reason: FailureReason) -> [String] {
+    static func hints(for result: CompareResult?, reason: FailureReason, canRecord: Bool = true) -> [String] {
         var hints: [String] = []
         if reason == .missingBaseline {
             hints.append("No baseline exists. Review actual.png; if it is correct, run the updateBaseline action to record it.")
@@ -241,7 +242,7 @@ extension AgentReport {
         if result.omittedRegions > 0 {
             hints.append("\(result.omittedRegions) smaller region(s) were omitted; raise maxRegions to list them.")
         }
-        if !result.passed {
+        if !result.passed && canRecord {
             hints.append("If the change is intended, run the updateBaseline action; otherwise fix the code and run the rerun action.")
         }
         return hints
@@ -251,7 +252,7 @@ extension AgentReport {
     public func markdown() -> String {
         var lines: [String] = []
         let title = [test.className, test.name].compactMap { $0 }.joined(separator: "/")
-        lines.append("# pixel-diff: \(status == .pass ? "PASS" : "FAIL") \(title)")
+        lines.append("# pixel-diff: \(status.rawValue.uppercased()) \(title)")
         lines.append("")
         let percent = result.diffRatio * AgentReport.percent
         lines.append("- Reason: \(reason.rawValue); \(result.diffPixels) px differ (\(String(format: "%.4f", percent))%), threshold \(options.threshold)")
