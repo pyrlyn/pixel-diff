@@ -1,10 +1,11 @@
 #!/bin/sh
-# Builds Artifacts/CPixelDiff.xcframework (universal macOS static library + C header
-# + module map) from the Zig core, then refreshes the source stamp checked by
-# scripts/check-xcframework.sh. Run after changing anything under core/.
+# Builds core/zig-out/CPixelDiff.xcframework (universal macOS static library + C header
+# + module map) from the Zig core. It is gitignored: Package.swift uses it only when
+# PIXELDIFF_LOCAL_CORE=1; consumers get the same bytes from the GitHub Release zip
+# (scripts/package-release.py).
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
-out="$root/Artifacts/CPixelDiff.xcframework"
+out="$root/core/zig-out/CPixelDiff.xcframework"
 min_macos="14.0"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT HUP INT TERM
@@ -27,5 +28,4 @@ MAP
 rm -rf "$out"
 mkdir -p "$(dirname "$out")"
 xcodebuild -create-xcframework -library "$work/universal/libpixeldiff.a" -headers "$work/universal/include" -output "$out" >/dev/null
-"$root/scripts/check-xcframework.sh" --write
 echo "Built $out"

@@ -15,11 +15,12 @@ fileGroups:
     - '/mise.toml'
 
 tasks:
-  # Universal macOS static library packaged as Artifacts/CPixelDiff.xcframework for SwiftPM.
+  # Universal macOS static library packaged as core/zig-out/CPixelDiff.xcframework. Package.swift uses
+  # it when PIXELDIFF_LOCAL_CORE=1 (the swift tasks set it); consumers get it from the GitHub Release.
   build:
     command: 'scripts/build-xcframework.sh'
-    inputs: ['@group(sources)', '/scripts/build-xcframework.sh', '/scripts/check-xcframework.sh']
-    outputs: ['/Artifacts/CPixelDiff.xcframework', '/Artifacts/CPixelDiff.sources.sha256']
+    inputs: ['@group(sources)', '/scripts/build-xcframework.sh']
+    outputs: ['/core/zig-out/CPixelDiff.xcframework']
     options:
       runFromWorkspaceRoot: true
   # Native static library and header in core/zig-out (for C consumers and quick checks).
@@ -41,9 +42,33 @@ tasks:
     options:
       runInCI: false
       cache: false
-  # Fails when the committed XCFramework was not rebuilt after a core change.
-  check-artifact:
-    command: 'scripts/check-xcframework.sh'
-    inputs: ['@group(sources)', '/Artifacts/CPixelDiff.sources.sha256']
+  # Fails when core/ changed but the release checksum in Package.swift was not refreshed.
+  check-stamp:
+    command: 'scripts/check-release-stamp.sh'
+    inputs: ['@group(sources)', '/release/CPixelDiff.sources.sha256', '/scripts/check-release-stamp.sh']
+    options:
+      runFromWorkspaceRoot: true
+  # Builds build/release/CPixelDiff.xcframework.zip deterministically and prints its checksum.
+  release-zip:
+    command: 'scripts/package-release.py'
+    options:
+      runFromWorkspaceRoot: true
+      runInCI: false
+      cache: false
+  # Same, and writes the checksum into Package.swift and refreshes the source stamp.
+  release-update:
+    command: 'scripts/package-release.py'
+    args: ['--update-manifest']
+    options:
+      runFromWorkspaceRoot: true
+      runInCI: false
+      cache: false
+  # Zips the XCFramework made by core:build and fails unless its checksum equals coreChecksum in
+  # Package.swift. Depends on core:build so two tasks never rebuild the XCFramework concurrently.
+  release-verify:
+    command: 'scripts/package-release.py'
+    args: ['--verify', '--no-build']
+    deps: ['build']
+    inputs: ['@group(sources)', '/Package.swift', '/scripts/package-release.py', '/scripts/build-xcframework.sh']
     options:
       runFromWorkspaceRoot: true

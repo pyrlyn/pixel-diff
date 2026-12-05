@@ -1,4 +1,0 @@
-module CPixelDiff {
-    header "pixeldiff.h"
-    export *
-}
