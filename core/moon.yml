@@ -1,0 +1,49 @@
+# Zig core: pure Zig library + C ABI static library (see core/include/pixeldiff.h).
+language: 'zig'
+layer: 'library'
+tags: ['zig']
+
+fileGroups:
+  sources:
+    - 'src/**/*'
+    - 'include/**/*'
+    - 'build.zig'
+    - 'build.zig.zon'
+    - 'bench/**/*'
+    - '/build.zig'
+    - '/build.zig.zon'
+    - '/mise.toml'
+
+tasks:
+  # Universal macOS static library packaged as Artifacts/CPixelDiff.xcframework for SwiftPM.
+  build:
+    command: 'scripts/build-xcframework.sh'
+    inputs: ['@group(sources)', '/scripts/build-xcframework.sh', '/scripts/check-xcframework.sh']
+    outputs: ['/Artifacts/CPixelDiff.xcframework', '/Artifacts/CPixelDiff.sources.sha256']
+    options:
+      runFromWorkspaceRoot: true
+  # Native static library and header in core/zig-out (for C consumers and quick checks).
+  lib:
+    command: 'zig'
+    args: ['build', '-Doptimize=fast']
+    inputs: ['@group(sources)']
+    outputs: ['zig-out']
+  test:
+    command: 'zig build test --summary all'
+    inputs: ['@group(sources)']
+  fmt:
+    command: 'zig fmt --check src bench build.zig build.zig.zon ../build.zig ../build.zig.zon'
+    inputs: ['@group(sources)']
+  # Stage timings for a PNG pair: `moon run core:bench -- <expected.png> <actual.png>`.
+  bench:
+    command: 'zig'
+    args: ['build', 'bench', '-Doptimize=fast', '--']
+    options:
+      runInCI: false
+      cache: false
+  # Fails when the committed XCFramework was not rebuilt after a core change.
+  check-artifact:
+    command: 'scripts/check-xcframework.sh'
+    inputs: ['@group(sources)', '/Artifacts/CPixelDiff.sources.sha256']
+    options:
+      runFromWorkspaceRoot: true

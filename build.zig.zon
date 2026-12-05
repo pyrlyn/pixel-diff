@@ -1,0 +1,18 @@
+.{
+    .name = .pixel_diff,
+    .version = "0.1.0",
+    .fingerprint = 0xe2793cfa6e30e510,
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{
+        .pixeldiff_core = .{ .path = "core" },
+    },
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "core/build.zig",
+        "core/build.zig.zon",
+        "core/src",
+        "core/include",
+        "README.md",
+    },
+}

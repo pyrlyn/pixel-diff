@@ -1,0 +1,11 @@
+.DS_Store
+.build/
+.swiftpm/
+/build/
+core/zig-out/
+core/.zig-cache/
+.zig-cache/
+.moon/cache/
+.moon/docker/
+*.xcodeproj/xcuserdata/
+/zig-out/
