@@ -5,7 +5,9 @@ import Foundation
 public struct AgentSummary: Codable, Equatable, Sendable {
     public var schemaVersion: Int
     public var total: Int
+    /// All non-passing reports, including blocked checks.
     public var failed: Int
+    public var blocked: Int { entries.filter { $0.status == .blocked }.count }
     public var entries: [Entry]
 
     public struct Entry: Codable, Equatable, Sendable {
@@ -59,13 +61,14 @@ public struct AgentSummary: Codable, Equatable, Sendable {
         return AgentSummary(
             schemaVersion: AgentReport.currentSchemaVersion,
             total: entries.count,
-            failed: entries.filter { $0.status == .fail }.count,
+            failed: entries.filter { $0.status != .pass }.count,
             entries: entries
         )
     }
 
     public func markdown() -> String {
         var lines = ["# pixel-diff summary: \(failed) of \(total) comparison(s) failed", ""]
+        if blocked > 0 { lines.append("Includes \(blocked) blocked comparison(s).\n") }
         lines.append("| test | status | reason | regions | kinds | report |")
         lines.append("|------|--------|--------|---------|-------|--------|")
         for e in entries {

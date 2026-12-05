@@ -4,11 +4,20 @@ import Foundation
 /// missing baselines, comparison, artifacts and the run summary. It never calls XCTest, so
 /// the logic is testable on its own.
 public enum SnapshotVerifier {
+    public enum BaselinePolicy: Sendable {
+        /// Honor local first-run recording, CI and PIXELDIFF_RECORD.
+        case automatic
+        /// Compare existing references only. A missing reference blocks verification.
+        case readOnly
+    }
+
     public enum Outcome: Equatable, Sendable {
         /// Actual matches the baseline.
         case matched(artifacts: ArtifactPaths?)
         /// The baseline was written (record mode, or a missing baseline outside CI).
         case recorded(baseline: URL, wasMissing: Bool)
+        /// No reviewed reference exists in read-only mode. Treat this as a non-pass.
+        case blocked(message: String, artifacts: ArtifactPaths)
         /// The comparison failed; `message` is ready for a test failure.
         case failed(message: String, artifacts: ArtifactPaths)
     }
@@ -100,13 +109,29 @@ public enum SnapshotVerifier {
         options: CompareOptions,
         format: DiffOutputFormat,
         context: ComparisonContext,
+        baselinePolicy: BaselinePolicy = .automatic,
         environment: [String: String] = ProcessInfo.processInfo.environment
     ) throws -> Outcome {
         let fm = FileManager.default
+        var context = context
+        let readOnly = baselinePolicy == .readOnly
+        if readOnly {
+            context.updateBaselineCommand = nil
+            // Artifact cleanup must never own the reference, even via a directory symlink.
+            let baseline = location.baseline.resolvingSymlinksInPath().standardizedFileURL.pathComponents
+            let artifacts = location.artifactDirectory.resolvingSymlinksInPath().standardizedFileURL.pathComponents
+            let reserved = [AgentSummary.jsonFileName, AgentSummary.markdownFileName].map {
+                location.summaryRoot.appendingPathComponent($0).resolvingSymlinksInPath().standardizedFileURL.pathComponents
+            }
+            guard !baseline.starts(with: artifacts), !reserved.contains(baseline) else {
+                throw PixelDiffError.invalidOptions("Keep the read-only baseline outside the artifact directory")
+            }
+        }
         defer { _ = try? AgentSummary.write(root: location.summaryRoot) }
         let baselineExists = fm.fileExists(atPath: location.baseline.path)
 
-        if SnapshotEnvironment.isRecording(environment) || (!baselineExists && !SnapshotEnvironment.isCI(environment)) {
+        let record = SnapshotEnvironment.isRecording(environment) || (!baselineExists && !SnapshotEnvironment.isCI(environment))
+        if !readOnly && record {
             try fm.createDirectory(at: location.baseline.deletingLastPathComponent(), withIntermediateDirectories: true)
             try actual.pngData().write(to: location.baseline, options: .atomic)
             ArtifactWriter.clean(location.artifactDirectory)
@@ -115,8 +140,14 @@ public enum SnapshotVerifier {
         if !baselineExists {
             let paths = try ArtifactWriter.writeMissingBaseline(
                 actual: actual, options: options, format: format, context: context,
-                directory: location.artifactDirectory, environment: environment
+                directory: location.artifactDirectory, environment: environment, blocked: readOnly
             )
+            if readOnly {
+                return .blocked(
+                    message: "Blocked: missing read-only baseline \(context.baselinePath). Review \(paths.actual.path)",
+                    artifacts: paths
+                )
+            }
             let message = """
             Missing baseline \(context.baselinePath) (CI=true, so it is not recorded automatically).
             Record it locally with \(SnapshotEnvironment.recordKey)=1. Actual image: \(paths.actual.path)
