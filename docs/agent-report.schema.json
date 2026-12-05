@@ -1,0 +1,171 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/pyrlyn/pixel-diff/blob/main/docs/agent-report.schema.json",
+  "title": "pixel-diff agent report",
+  "description": "Machine-readable result of one screenshot comparison (agent-report.json), written for coding agents.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "tool", "test", "status", "reason", "paths", "environment", "options", "result", "regions", "actions", "hints"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "tool": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version"],
+      "properties": { "name": { "const": "pixel-diff" }, "version": { "type": "string" } }
+    },
+    "test": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "target": { "type": "string", "description": "SwiftPM test target (module)." },
+        "className": { "type": "string" },
+        "name": { "type": "string", "description": "Snapshot name." },
+        "file": { "type": "string", "description": "Test file, relative to the package root when possible." },
+        "line": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "status": { "enum": ["pass", "fail"] },
+    "reason": { "enum": ["none", "pixelsDiffer", "sizeMismatch", "missingBaseline"] },
+    "paths": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Artifact paths relative to the report directory; baseline relative to the package root when inside it.",
+      "required": ["baseline", "actual", "report", "reportMarkdown"],
+      "properties": {
+        "baseline": { "type": "string" },
+        "expected": { "type": "string" },
+        "actual": { "type": "string" },
+        "diffPNG": { "type": "string" },
+        "diffHTML": { "type": "string" },
+        "report": { "type": "string" },
+        "reportMarkdown": { "type": "string" },
+        "coreResult": { "type": "string" }
+      }
+    },
+    "environment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["os", "architecture", "ci"],
+      "properties": {
+        "os": { "type": "string" },
+        "architecture": { "type": "string" },
+        "ci": { "type": "boolean" },
+        "appearance": { "enum": ["light", "dark"] },
+        "scale": { "type": "number", "exclusiveMinimum": 0 }
+      }
+    },
+    "options": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["threshold", "ignoreAntialiasing", "mergeDistance", "maxRegions", "ignoreRegions", "format"],
+      "properties": {
+        "threshold": { "type": "number", "minimum": 0, "maximum": 1 },
+        "ignoreAntialiasing": { "type": "boolean" },
+        "maxDiffPixels": { "type": "integer", "minimum": 0 },
+        "maxDiffRatio": { "type": "number", "minimum": 0, "maximum": 1 },
+        "mergeDistance": { "type": "integer", "minimum": 0 },
+        "maxRegions": { "type": "integer", "minimum": 0 },
+        "ignoreRegions": { "type": "array", "items": { "$ref": "#/$defs/rect" } },
+        "format": { "enum": ["png", "html", "both"] }
+      }
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["passed", "diffPixels", "diffRatio", "antialiasedPixels", "ignoredPixels", "regionCount", "omittedRegions", "actualSize"],
+      "properties": {
+        "passed": { "type": "boolean" },
+        "diffPixels": { "type": "integer", "minimum": 0 },
+        "diffRatio": { "type": "number", "minimum": 0, "maximum": 1 },
+        "antialiasedPixels": { "type": "integer", "minimum": 0 },
+        "ignoredPixels": { "type": "integer", "minimum": 0 },
+        "regionCount": { "type": "integer", "minimum": 0 },
+        "omittedRegions": { "type": "integer", "minimum": 0 },
+        "expectedSize": { "$ref": "#/$defs/size" },
+        "actualSize": { "$ref": "#/$defs/size" }
+      }
+    },
+    "regions": {
+      "type": "array",
+      "description": "Sorted by pixelCount, largest first. id matches the numbers drawn on diff.png and diff.html.",
+      "items": { "$ref": "#/$defs/region" }
+    },
+    "actions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "command", "description"],
+        "properties": {
+          "kind": { "enum": ["rerun", "updateBaseline", "openDiff"] },
+          "command": { "type": "string" },
+          "description": { "type": "string" }
+        }
+      }
+    },
+    "hints": { "type": "array", "items": { "type": "string" } }
+  },
+  "$defs": {
+    "rect": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y", "width", "height"],
+      "properties": {
+        "x": { "type": "integer" },
+        "y": { "type": "integer" },
+        "width": { "type": "integer", "minimum": 0 },
+        "height": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "size": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["width", "height"],
+      "properties": { "width": { "type": "integer", "minimum": 0 }, "height": { "type": "integer", "minimum": 0 } }
+    },
+    "color": { "type": "string", "pattern": "^#[0-9A-F]{6}([0-9A-F]{2})?$" },
+    "region": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "confidence", "bbox", "bboxNormalized", "pixelCount", "areaRatio", "colorExpected", "colorActual", "deltaE", "countsAsFailure", "description"],
+      "properties": {
+        "id": { "type": "integer", "minimum": 1 },
+        "kind": { "enum": ["colorChange", "contentAdded", "contentRemoved", "shift", "resize", "shapeChange", "antialiasOnly", "sizeMismatch"] },
+        "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+        "bbox": { "$ref": "#/$defs/rect" },
+        "bboxNormalized": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["x", "y", "width", "height"],
+          "properties": {
+            "x": { "type": "number", "minimum": 0, "maximum": 1 },
+            "y": { "type": "number", "minimum": 0, "maximum": 1 },
+            "width": { "type": "number", "minimum": 0, "maximum": 1 },
+            "height": { "type": "number", "minimum": 0, "maximum": 1 }
+          }
+        },
+        "pixelCount": { "type": "integer", "minimum": 0 },
+        "areaRatio": { "type": "number", "minimum": 0, "maximum": 1 },
+        "colorExpected": { "$ref": "#/$defs/color" },
+        "colorActual": { "$ref": "#/$defs/color" },
+        "deltaE": { "type": "number", "minimum": 0, "description": "CIE76 difference between the dominant colors." },
+        "dx": { "type": "integer", "description": "Only for shift." },
+        "dy": { "type": "integer", "description": "Only for shift." },
+        "scaleX": { "type": "number", "description": "Only for resize and sizeMismatch." },
+        "scaleY": { "type": "number", "description": "Only for resize and sizeMismatch." },
+        "sizeExpected": { "$ref": "#/$defs/size" },
+        "sizeActual": { "$ref": "#/$defs/size" },
+        "countsAsFailure": { "type": "boolean" },
+        "description": { "type": "string" },
+        "crops": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["expected", "actual", "diff"],
+          "properties": { "expected": { "type": "string" }, "actual": { "type": "string" }, "diff": { "type": "string" } }
+        }
+      }
+    }
+  }
+}
