@@ -12,7 +12,7 @@
             +----------------------------------------+------------------------------------+
                                                      | libpixeldiff.a (universal, macOS 14)
                                                      v
-                              Artifacts/CPixelDiff.xcframework (SwiftPM binaryTarget)
+                              CPixelDiff.xcframework (SwiftPM binaryTarget: release zip, or local build)
                                                      |
             +---------------------------- Swift package -------------------------------+
             | PixelDiff        PixelImage (PNG/CGImage <-> core), PixelDiff.compare,      |
@@ -42,13 +42,20 @@ The core JSON (`pd_result_json`, `result.json`) has sorted keys, floats rounded 
 
 `scripts/build-xcframework.sh` (`moon run core:build`) builds the static library for
 `aarch64-macos.14.0` and `x86_64-macos.14.0` with `-Doptimize=fast`, merges them with `lipo`, adds
-the header and a `CPixelDiff` module map, and runs `xcodebuild -create-xcframework`. Debug info is
-stripped and only `pd_*` symbols are exported. The build is reproducible.
+the header and a `CPixelDiff` module map, and runs `xcodebuild -create-xcframework` into
+`core/zig-out/CPixelDiff.xcframework` (gitignored). Debug info is stripped and only `pd_*` symbols
+are exported. The build is reproducible.
 
-The XCFramework is committed so that adding the package by Git URL works without Zig.
-`Artifacts/CPixelDiff.sources.sha256` stores a hash of the Zig version and every core source;
-`scripts/check-xcframework.sh` (`moon run core:check-artifact`) fails when the committed binary
-is stale.
+`Package.swift` declares the `CPixelDiff` binary target in one of two ways:
+
+- default (consumers): `.binaryTarget(url:checksum:)` pointing at `CPixelDiff.xcframework.zip` in
+  the GitHub Release `coreVersion`;
+- `PIXELDIFF_LOCAL_CORE=1` (development, CI): `.binaryTarget(path: "core/zig-out/CPixelDiff.xcframework")`.
+
+`scripts/package-release.py` zips the XCFramework deterministically and prints the checksum.
+`release/CPixelDiff.sources.sha256` stores a hash of the Zig version and every core source from
+which `coreChecksum` was computed; `moon run core:check-stamp` fails when `core/` changed without a
+refresh. See [releasing.md](releasing.md).
 
 ## Root Zig package
 

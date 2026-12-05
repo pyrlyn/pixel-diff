@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 //! Build for the pixel-diff Zig core.
 //!
 //!   zig build                 static library + header in zig-out/
