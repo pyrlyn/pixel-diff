@@ -141,4 +141,11 @@ final class ArtifactWriterTests: XCTestCase {
         XCTAssertEqual(summary.entries[0].kinds, [.colorChange, .shift])
         XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent("agent-summary.md").path))
     }
+
+    func testSummaryTableEscapesPipesInTestNames() {
+        let entry = AgentSummary.Entry(test: "Card|dark", status: .fail, reason: .pixelsDiffer, report: "a|b/agent-report.json", regionCount: 1, kinds: [.shift])
+        let summary = AgentSummary(schemaVersion: AgentReport.currentSchemaVersion, total: 1, failed: 1, entries: [entry])
+        let row = summary.markdown().split(separator: "\n").last.map(String.init)
+        XCTAssertEqual(row, "| Card\\|dark | fail | pixelsDiffer | 1 | shift | `a\\|b/agent-report.json` |")
+    }
 }
