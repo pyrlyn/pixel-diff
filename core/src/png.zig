@@ -171,7 +171,8 @@ pub fn decode(gpa: Allocator, data: []const u8) DecodeError!Image {
     if (idat.items.len == 0) return error.MissingImageData;
     if (h.color_type == .indexed and palette_len == 0) return error.MissingPalette;
 
-    const raw = try inflate(gpa, idat.items);
+    const passes: []const Pass = if (h.interlace == interlace_adam7) &adam7_passes else &single_pass;
+    const raw = try inflate(gpa, idat.items, imageDataLength(h, passes));
     defer gpa.free(raw);
 
     var out = Image.init(gpa, h.width, h.height) catch |e| return switch (e) {
@@ -181,12 +182,9 @@ pub fn decode(gpa: Allocator, data: []const u8) DecodeError!Image {
     };
     errdefer out.deinit(gpa);
 
-    const passes: []const Pass = if (h.interlace == interlace_adam7) &adam7_passes else &single_pass;
     var offset: usize = 0;
     for (passes) |p| {
-        if (p.x0 >= h.width or p.y0 >= h.height) continue;
-        const pw: u32 = (h.width - p.x0 + p.dx - 1) / p.dx;
-        const ph: u32 = (h.height - p.y0 + p.dy - 1) / p.dy;
+        const pw, const ph = passSize(h, p) orelse continue;
         const row_len = h.rowBytes(pw);
         const pass_len = (row_len + filter_type_size) * ph;
         if (raw.len - offset < pass_len) return error.CorruptImageData;
@@ -213,15 +211,33 @@ fn validateDepth(h: Header) DecodeError!void {
     if (!ok) return error.UnsupportedFormat;
 }
 
-fn inflate(gpa: Allocator, compressed: []const u8) DecodeError![]u8 {
+/// Filtered scanline bytes the header declares, summed over all passes.
+fn imageDataLength(h: Header, passes: []const Pass) usize {
+    var total: usize = 0;
+    for (passes) |p| {
+        const pw, const ph = passSize(h, p) orelse continue;
+        total += (h.rowBytes(pw) + filter_type_size) * ph;
+    }
+    return total;
+}
+
+/// Width and height of one interlace pass, or null when the pass is empty.
+fn passSize(h: Header, p: Pass) ?[2]u32 {
+    if (p.x0 >= h.width or p.y0 >= h.height) return null;
+    return .{ (h.width - p.x0 + p.dx - 1) / p.dx, (h.height - p.y0 + p.dy - 1) / p.dy };
+}
+
+/// Inflates exactly `len` bytes. Data past the declared image size is never decompressed, so a
+/// small IDAT that expands to gigabytes cannot exhaust memory.
+fn inflate(gpa: Allocator, compressed: []const u8, len: usize) DecodeError![]u8 {
     var input: std.Io.Reader = .fixed(compressed);
     const window = try gpa.alloc(u8, flate.max_window_len);
     defer gpa.free(window);
     var decompress: flate.Decompress = .init(&input, .zlib, window);
-    return decompress.reader.allocRemaining(gpa, .unlimited) catch |e| switch (e) {
-        error.OutOfMemory => error.OutOfMemory,
-        else => error.CorruptImageData,
-    };
+    const out = try gpa.alloc(u8, len);
+    errdefer gpa.free(out);
+    decompress.reader.readSliceAll(out) catch return error.CorruptImageData;
+    return out;
 }
 
 fn paeth(a: u8, b: u8, c: u8) u8 {
@@ -509,6 +525,25 @@ fn buildPng(gpa: Allocator, width: u32, height: u32, depth: u8, color: ColorType
     try writeChunk(&out.writer, "IDAT", compressed.written());
     try writeChunk(&out.writer, "IEND", "");
     return out.toOwnedSlice();
+}
+
+test "image data beyond the declared size is not inflated" {
+    const gpa = testing.allocator;
+    // A 1x1 grayscale image needs two bytes of scanline data; this IDAT inflates to 16 MiB.
+    const oversized_len = 1 << 24;
+    const scanlines = try gpa.alloc(u8, oversized_len);
+    defer gpa.free(scanlines);
+    @memset(scanlines, 0);
+    const bytes = try buildPng(gpa, 1, 1, eight_bit, .grayscale, interlace_none, scanlines, null);
+    defer gpa.free(bytes);
+    // Room for the inflate window, the IDAT copy and the image, but not for the excess data.
+    const budget = 1 << 20;
+    const arena = try gpa.alloc(u8, budget);
+    defer gpa.free(arena);
+    var fixed: std.heap.FixedBufferAllocator = .init(arena);
+    var image = try decode(fixed.allocator(), bytes);
+    defer image.deinit(fixed.allocator());
+    try testing.expectEqual(@as(u8, 0), image.get(0, 0).r);
 }
 
 test "decodes 1-bit palette images" {
