@@ -43,8 +43,9 @@ public enum PixelDiff {
             throw PixelDiffError.invalidOptions("maxDiffRatio must be in [0, 1]")
         }
         if let pixels = options.maxDiffPixels, pixels < 0 { throw PixelDiffError.invalidOptions("maxDiffPixels must be >= 0") }
-        guard options.mergeDistance >= 0, options.maxRegions >= 0 else {
-            throw PixelDiffError.invalidOptions("mergeDistance and maxRegions must be >= 0")
+        // The core takes both as UInt32; anything outside that range would trap on conversion.
+        guard UInt32(exactly: options.mergeDistance) != nil, UInt32(exactly: options.maxRegions) != nil else {
+            throw PixelDiffError.invalidOptions("mergeDistance and maxRegions must be in [0, \(UInt32.max)]")
         }
     }
 }

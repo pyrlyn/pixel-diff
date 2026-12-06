@@ -54,6 +54,13 @@ final class CompareTests: XCTestCase {
         XCTAssertThrowsError(try PixelDiff.compare(expected: image, actual: image, options: CompareOptions(maxDiffRatio: -0.5)))
     }
 
+    func testOptionsBeyondTheCoreRangeThrow() throws {
+        let image = try Canvas(width: 4, height: 4).image()
+        let tooLarge = Int(UInt32.max) + 1
+        XCTAssertThrowsError(try PixelDiff.compare(expected: image, actual: image, options: CompareOptions(mergeDistance: tooLarge)))
+        XCTAssertThrowsError(try PixelDiff.compare(expected: image, actual: image, options: CompareOptions(maxRegions: tooLarge)))
+    }
+
     func testImageSizeBeyondTheCoreRangeThrows() {
         XCTAssertThrowsError(try PixelImage(rgba: [], width: -1, height: 1))
         XCTAssertThrowsError(try PixelImage(rgba: [], width: 1, height: Int(UInt32.max) + 1))
