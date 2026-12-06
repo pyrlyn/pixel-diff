@@ -25,9 +25,12 @@ public final class PixelImage: @unchecked Sendable {
 
     /// Copies straight RGBA8 bytes (`width * height * 4`).
     public convenience init(rgba: [UInt8], width: Int, height: Int) throws {
+        guard let coreWidth = UInt32(exactly: width), let coreHeight = UInt32(exactly: height) else {
+            throw PixelDiffError.imageConversionFailed("image size \(width)x\(height) is out of range")
+        }
         var out: OpaquePointer?
         let status = rgba.withUnsafeBufferPointer { buffer in
-            pd_image_from_rgba(UInt32(width), UInt32(height), buffer.baseAddress, buffer.count, &out)
+            pd_image_from_rgba(coreWidth, coreHeight, buffer.baseAddress, buffer.count, &out)
         }
         try Core.check(status)
         self.init(handle: out!)

@@ -54,6 +54,11 @@ final class CompareTests: XCTestCase {
         XCTAssertThrowsError(try PixelDiff.compare(expected: image, actual: image, options: CompareOptions(maxDiffRatio: -0.5)))
     }
 
+    func testImageSizeBeyondTheCoreRangeThrows() {
+        XCTAssertThrowsError(try PixelImage(rgba: [], width: -1, height: 1))
+        XCTAssertThrowsError(try PixelImage(rgba: [], width: 1, height: Int(UInt32.max) + 1))
+    }
+
     func testPNGRoundTripIsLossless() throws {
         var canvas = Canvas(width: 9, height: 7)
         canvas.fill(1, 1, 3, 3, RGBAColor(red: 10, green: 20, blue: 30, alpha: 128))
