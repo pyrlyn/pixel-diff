@@ -17,7 +17,7 @@ import PackageDescription
 let coreVersion = "0.1.1"
 /// `swift package compute-checksum` of CPixelDiff.xcframework.zip; refreshed by
 /// `moon run core:release-update` (scripts/package-release.py --update-manifest).
-let coreChecksum = "bd92c9dcbf286ec9fb98c5c5821f16f2a65193312b67e4f95922cc9b14fe88fc"
+let coreChecksum = "220160a8752f2a53414ad274164ea1444f859d94620f845867f3751943d124db"
 
 let useLocalCore = ProcessInfo.processInfo.environment["PIXELDIFF_LOCAL_CORE"] == "1"
 

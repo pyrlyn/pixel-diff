@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 .{
     .name = .pixel_diff,
-    .version = "0.1.0",
+    .version = "0.1.1",
     .fingerprint = 0xe2793cfa6e30e510,
     .minimum_zig_version = "0.17.1",
     .dependencies = .{

@@ -158,7 +158,7 @@ typedef struct pd_region {
     bool counts_as_failure;
 } pd_region;
 
-/* Library version, e.g. "0.1.0". */
+/* Library version, e.g. "0.1.1". */
 const char *pd_version(void);
 /* Static English message for a status code. */
 const char *pd_status_message(pd_status status);

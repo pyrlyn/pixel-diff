@@ -54,15 +54,15 @@ The same sources and Zig version give the same bytes on any Mac. The printed che
 4. Tag and publish with the asset attached (the tag name equals `coreVersion`, without a `v`):
 
    ```sh
-   git tag 0.1.0 && git push origin 0.1.0
-   gh release create 0.1.0 build/release/CPixelDiff.xcframework.zip \
-     --repo pyrlyn/pixel-diff --title 0.1.0 --notes "..."
+   git tag 0.1.1 && git push origin 0.1.1
+   gh release create 0.1.1 build/release/CPixelDiff.xcframework.zip \
+     --repo pyrlyn/pixel-diff --title 0.1.1 --notes "..."
    ```
 
    The asset must be attached before anyone resolves the tag: SwiftPM downloads it from the URL
    above and checks the checksum.
 5. Verify end to end from outside the repository: a scratch package with
-   `.package(url: "https://github.com/pyrlyn/pixel-diff", from: "0.1.0")` must resolve, build and
+   `.package(url: "https://github.com/pyrlyn/pixel-diff", from: "0.1.1")` must resolve, build and
    run a `PixelDiffXCTest` snapshot test.
 
 ## Releasing from the Zig side
