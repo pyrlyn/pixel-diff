@@ -110,6 +110,23 @@ test "changes inside ignore regions pass" {
     try testing.expectEqual(@as(u64, 64), r.ignored_pixels);
 }
 
+test "ignore regions with negative sizes are empty" {
+    var e = try canvas(32, 32);
+    defer e.deinit(testing.allocator);
+    var a = try e.clone(testing.allocator);
+    defer a.deinit(testing.allocator);
+    rect(a, 10, 10, 4, 4, red);
+    const ignore = [_]root.Rect{
+        .{ .x = 20, .y = 8, .width = -8, .height = 8 },
+        .{ .x = 8, .y = 20, .width = 8, .height = -8 },
+    };
+    var r = try run(e, a, .{ .ignore_regions = &ignore });
+    defer r.deinit();
+    try testing.expect(!r.passed);
+    try testing.expectEqual(@as(u64, 0), r.ignored_pixels);
+    try testing.expectEqual(@as(u64, 16), r.diff_pixels);
+}
+
 test "differences below the threshold pass" {
     var e = try canvas(8, 8);
     defer e.deinit(testing.allocator);
