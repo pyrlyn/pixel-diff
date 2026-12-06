@@ -9,7 +9,7 @@ const Rgba = img.Rgba;
 const Writer = std.Io.Writer;
 
 pub const schema_version = 1;
-pub const version = "0.1.0";
+pub const version = "0.1.1";
 
 /// Decimal places kept for ratios and other floats in JSON.
 const float_precision = 6;

@@ -44,7 +44,7 @@ encoder on `std.compress.flate`), the Swift package only Apple frameworks.
 ```swift
 // Package.swift
 dependencies: [
-    .package(url: "https://github.com/pyrlyn/pixel-diff", from: "0.1.0"),
+    .package(url: "https://github.com/pyrlyn/pixel-diff", from: "0.1.1"),
 ],
 targets: [
     .testTarget(
@@ -153,7 +153,7 @@ generated config. The pipeline is defined in `ci/pipeline.cue`; edit it and run 
 
 ## Status
 
-Version 0.1.0.
+Version 0.1.1.
 
 ## Documentation
 

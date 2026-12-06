@@ -15,7 +15,7 @@ code or accept a new baseline without looking at images.
 | Field | Meaning |
 |-------|---------|
 | `schemaVersion` | Report format version (1) |
-| `tool` | `{ "name": "pixel-diff", "version": "0.1.0" }` |
+| `tool` | `{ "name": "pixel-diff", "version": "0.1.1" }` |
 | `test` | `target`, `className`, `name`, `file`, `line` of the failing test (CLI: `name` only) |
 | `status` | `pass`, `fail` or `blocked` |
 | `reason` | `none`, `pixelsDiffer`, `sizeMismatch` or `missingBaseline` |
