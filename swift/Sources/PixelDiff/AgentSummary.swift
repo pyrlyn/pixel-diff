@@ -73,8 +73,13 @@ public struct AgentSummary: Codable, Equatable, Sendable {
         lines.append("|------|--------|--------|---------|-------|--------|")
         for e in entries {
             let kinds = e.kinds.map(\.rawValue).joined(separator: ", ")
-            lines.append("| \(e.test) | \(e.status.rawValue) | \(e.reason.rawValue) | \(e.regionCount) | \(kinds) | `\(e.report)` |")
+            lines.append("| \(Self.cell(e.test)) | \(e.status.rawValue) | \(e.reason.rawValue) | \(e.regionCount) | \(kinds) | `\(Self.cell(e.report))` |")
         }
         return lines.joined(separator: "\n") + "\n"
+    }
+
+    /// Escapes '|' so a test name or path cannot split a table cell.
+    static func cell(_ text: String) -> String {
+        text.replacingOccurrences(of: "|", with: "\\|")
     }
 }

@@ -34,6 +34,8 @@ final class CLIParserTests: XCTestCase {
             ["compare", "e.png", "a.png", "--out", "d", "--ignore", "1,2"],
             ["compare", "e.png", "a.png", "--out", "d", "--bogus"],
             ["compare", "e.png", "a.png", "--out"],
+            ["compare", "e.png", "a.png", "--out", "d", "--merge-distance", "4294967296"],
+            ["compare", "e.png", "a.png", "--out", "d", "--max-regions", "4294967296"],
         ]
         for arguments in bad {
             XCTAssertThrowsError(try CLIParser.parse(arguments), "\(arguments)")
