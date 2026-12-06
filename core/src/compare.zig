@@ -193,8 +193,9 @@ pub fn compare(gpa: Allocator, expected: Image, actual: Image, options: Options)
     for (ignore) |r| {
         const x0: usize = @intCast(std.math.clamp(r.x, 0, overlap_w));
         const y0: usize = @intCast(std.math.clamp(r.y, 0, overlap_h));
-        const x1: usize = @intCast(std.math.clamp(r.x +| r.width, 0, overlap_w));
-        const y1: usize = @intCast(std.math.clamp(r.y +| r.height, 0, overlap_h));
+        // A negative width or height makes the rectangle empty.
+        const x1: usize = @max(x0, @as(usize, @intCast(std.math.clamp(r.x +| r.width, 0, overlap_w))));
+        const y1: usize = @max(y0, @as(usize, @intCast(std.math.clamp(r.y +| r.height, 0, overlap_h))));
         for (y0..y1) |y| for (x0..x1) |x| {
             if (classes[y * width + x] != .ignored) {
                 classes[y * width + x] = .ignored;
