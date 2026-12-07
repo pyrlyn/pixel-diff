@@ -2,7 +2,8 @@
 # Runs the Kotlin tests for Linux in Docker: the Kotlin/Native test binary in Debian and the JVM
 # tests in Eclipse Temurin, against libraries cross-compiled on this host with Zig.
 # Usage: scripts/kotlin-linux-test.sh [arm64|amd64]   (default: arm64)
-# On macOS use Colima. amd64 needs an x86_64 VM or binfmt emulation in the Docker host.
+# On macOS use Colima. amd64 needs x86_64 emulation, for example a Colima profile started with
+# --vm-type vz --vz-rosetta (see docs/platforms.md); point DOCKER_HOST at it.
 set -eu
 arch=${1:-arm64}
 case "$arch" in

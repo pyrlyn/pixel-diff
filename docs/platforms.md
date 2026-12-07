@@ -9,10 +9,10 @@ binaries are produced and shipped but no test has run on that platform yet.
 | Swift package, XCTest helpers, CLI | macOS 14+ arm64 | tested | `moon run swift:test` |
 | Kotlin/JVM (Java 17+) | macOS arm64 | tested | `./gradlew jvmTest` |
 | Kotlin/JVM (Java 17+) | Linux arm64, glibc 2.17+ | tested | `scripts/kotlin-linux-test.sh arm64` (Temurin 21, Ubuntu glibc 2.43) |
-| Kotlin/JVM (Java 17+) | Linux x86_64, glibc 2.17+ | built | library in the jar; not run |
+| Kotlin/JVM (Java 17+) | Linux x86_64, glibc 2.17+ | tested | `scripts/kotlin-linux-test.sh amd64` (Temurin 21, Ubuntu glibc 2.43, Rosetta) |
 | Kotlin/Native `macosArm64` | macOS 11+ arm64 | tested | `./gradlew macosArm64Test`, also under `leaks` |
 | Kotlin/Native `linuxArm64` | Linux arm64, glibc 2.17+ | tested | `scripts/kotlin-linux-test.sh arm64` (Debian 12, glibc 2.36) |
-| Kotlin/Native `linuxX64` | Linux x86_64, glibc 2.17+ | built | klib and test binary link; not run |
+| Kotlin/Native `linuxX64` | Linux x86_64, glibc 2.17+ | tested | `scripts/kotlin-linux-test.sh amd64` (Debian 12, glibc 2.36, Rosetta) |
 
 ## Not supported
 
@@ -37,10 +37,17 @@ binaries are produced and shipped but no test has run on that platform yet.
 
 ```sh
 scripts/kotlin-linux-test.sh arm64   # Kotlin/Native test binary in Debian, JVM tests in Temurin
-scripts/kotlin-linux-test.sh amd64   # needs an x86_64 Docker host or emulation
+DOCKER_HOST=unix://$HOME/.colima/amd64/docker.sock scripts/kotlin-linux-test.sh amd64
 ```
 
 The script cross-compiles everything on the host with Zig and Kotlin/Native, then runs the test
 binaries in containers; neither Zig nor Kotlin/Native runs inside the container. Docker runs on
-Colima. The default Colima VM on Apple silicon is arm64 and has no x86_64 emulation, which is why
-the x86_64 rows above are not tested.
+Colima. The default Colima VM on Apple silicon is arm64 without x86_64 emulation; the amd64 run
+uses a second profile whose containers run x86_64 binaries through Rosetta:
+
+```sh
+colima start --profile amd64 --vm-type vz --vz-rosetta --cpu 4 --memory 8
+```
+
+Rosetta translates the x86_64 code, so these runs check the x86_64 binaries and their glibc
+linkage, not behavior on x86_64 hardware.

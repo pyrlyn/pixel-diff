@@ -56,4 +56,4 @@ confidence and colors.
 ### Platforms
 
 See [platforms.md](platforms.md): Intel macOS, Windows, musl Linux, iOS, Android, JS and Wasm have
-no binaries, and Linux x86_64 binaries are built but not tested.
+no binaries. Linux x86_64 is tested under Rosetta, not on x86_64 hardware.
