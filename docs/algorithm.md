@@ -28,6 +28,9 @@ Pixels inside `ignoreRegions` are never compared. When the sizes differ, the ove
 compared normally and everything outside it is `missing`: it always fails the comparison and
 becomes one `sizeMismatch` region.
 
+Both images, and the canvas (the larger width by the larger height), are limited to
+`16384 * 16384` pixels; larger inputs are rejected before any allocation.
+
 ## 4. Pass or fail
 
 `counted = diff pixels + missing pixels (+ anti-aliased pixels when they are included)`.
@@ -42,10 +45,15 @@ becomes one `sizeMismatch` region.
 ## 5. Clustering
 
 Differing (and, for classification, anti-aliased) pixels are grouped by 8-connected flood fill.
-Bounding boxes closer than `mergeDistance` (default 8 px) are merged with a sort-and-sweep pass
-until stable, so one changed control gives one region even if it is made of several blobs. Regions
-are sorted by position (top to bottom, left to right) and numbered from 1. At most `maxRegions`
-(default 64) are reported; `omittedRegions` says how many were dropped.
+Bounding boxes at most `mergeDistance` (default 8 px) apart on both axes are merged with a
+sort-and-sweep pass on x, repeated until stable, so one changed control gives one region even if it
+is made of several blobs. A merge only marks the absorbed cluster dead and each pass compacts the
+list once, so dense noise with thousands of clusters stays fast. With `ignoreAntialiasing`, a
+cluster of only anti-aliased pixels is never merged with one that has real differences.
+
+After classification, regions are sorted largest first (pixel count; ties top to bottom, then left
+to right) and numbered from 1 in that order. At most `maxRegions` (default 64) are reported;
+`omittedRegions` says how many were dropped. All regions are classified before the cut.
 
 ## 6. Region classification
 
@@ -59,7 +67,7 @@ picks the first kind that fits:
 | 1 | `antialiasOnly` | every changed pixel is anti-aliasing | 1.0 |
 | 2 | `contentAdded` / `contentRemoved` | at least 95% of the changed pixels are background in expected (added) or in actual (removed), but not in the other image | background share |
 | 2 | `resize` | as above, but the new content touches unchanged content of the same color (it grew or shrank); `sizeExpected`, `sizeActual`, `scaleX` and `scaleY` give the old and new extent of the content | 0.75 |
-| 3 | `shift` | an offset within ±16 px makes actual match expected inside the region (at most 2% mismatching pixels; regions up to 256×256 px); reports `dx`, `dy` | 1 − mismatch share |
+| 3 | `shift` | an offset within ±16 px makes actual match expected inside the region box, with at most 2% as many mismatching pixels as there are changed pixels (regions up to 256×256 px); the smallest mismatch wins; reports `dx`, `dy` | 1 − mismatches / changed pixels |
 | 4 | `colorChange` | the changed pixels are foreground in both images with an IoU of at least 0.9 | IoU |
 | 5 | `shapeChange` | anything else | 0.5 |
 | - | `sizeMismatch` | the area outside the overlap when sizes differ | 1.0 |
