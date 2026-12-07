@@ -176,6 +176,15 @@ with `-Doptimize=ReleaseFast`. The JNI headers come from the JDK 21 toolchain. S
 specific Zig binary. `-Ppixeldiff.skipZig=true` reuses libraries already in
 `kotlin/pixeldiff/build/zig/` (for example inside a Linux container without Zig).
 
+Every dependency Gradle downloads, plugins and the Kotlin/Native compiler included, is checked
+against the SHA-256 sums in `kotlin/gradle/verification-metadata.xml`. After changing a dependency,
+or when building Kotlin/Native on a host whose compiler is not listed yet (it was generated on
+macOS arm64), refresh it and review the diff:
+
+```sh
+mise exec -- ./gradlew --write-verification-metadata sha256 jvmTest macosArm64Test publishAllPublicationsToBuildRepository
+```
+
 The version comes from `pixeldiff.version` in `kotlin/gradle.properties`. Keep it equal to the core
 version (`PixelDiff.version`, `coreVersion` in `Package.swift`) when you release.
 
