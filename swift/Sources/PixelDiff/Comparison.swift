@@ -17,9 +17,7 @@ public enum PixelDiff {
         raw.max_diff_ratio = options.maxDiffRatio ?? Double(unset)
         raw.merge_distance = UInt32(options.mergeDistance)
         raw.max_regions = UInt32(options.maxRegions)
-        let rects = options.ignoreRegions.map {
-            pd_rect(x: Int32(clamping: $0.x), y: Int32(clamping: $0.y), width: Int32(clamping: $0.width), height: Int32(clamping: $0.height))
-        }
+        let rects = options.ignoreRegions.map(coreRect)
         var out: OpaquePointer?
         let status = rects.withUnsafeBufferPointer { buffer in
             raw.ignore_regions = buffer.baseAddress
@@ -37,12 +35,27 @@ public enum PixelDiff {
 
     private static let unset: Int64 = -1
 
+    /// The core takes Int32 rectangles and clips them to the canvas, whose coordinates are never
+    /// negative. Clipping the edges to [0, Int32.max] first keeps the covered area of any Int
+    /// rectangle; clamping x and width separately would move the right edge.
+    static func coreRect(_ r: PixelRect) -> pd_rect {
+        let limit = Int(Int32.max)
+        let x0 = min(max(r.x, 0), limit)
+        let y0 = min(max(r.y, 0), limit)
+        let x1 = min(max(r.x.addingReportingOverflow(r.width).overflow ? Int.max : r.x + r.width, x0), limit)
+        let y1 = min(max(r.y.addingReportingOverflow(r.height).overflow ? Int.max : r.y + r.height, y0), limit)
+        return pd_rect(x: Int32(x0), y: Int32(y0), width: Int32(x1 - x0), height: Int32(y1 - y0))
+    }
+
     static func validate(_ options: CompareOptions) throws {
         guard (0...1).contains(options.threshold) else { throw PixelDiffError.invalidOptions("threshold must be in [0, 1]") }
         if let ratio = options.maxDiffRatio, !(0...1).contains(ratio) {
             throw PixelDiffError.invalidOptions("maxDiffRatio must be in [0, 1]")
         }
         if let pixels = options.maxDiffPixels, pixels < 0 { throw PixelDiffError.invalidOptions("maxDiffPixels must be >= 0") }
+        if let rect = options.ignoreRegions.first(where: { $0.width < 0 || $0.height < 0 }) {
+            throw PixelDiffError.invalidOptions("ignore region \(rect.x),\(rect.y),\(rect.width),\(rect.height) has a negative size")
+        }
         // The core takes both as UInt32; anything outside that range would trap on conversion.
         guard UInt32(exactly: options.mergeDistance) != nil, UInt32(exactly: options.maxRegions) != nil else {
             throw PixelDiffError.invalidOptions("mergeDistance and maxRegions must be in [0, \(UInt32.max)]")

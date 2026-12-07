@@ -162,7 +162,7 @@ pub const Result = struct {
     }
 };
 
-pub const CompareError = error{ InvalidOptions, OutOfMemory };
+pub const CompareError = error{ InvalidOptions, OutOfMemory, ImageTooLarge };
 
 /// Compares `actual` against `expected`. Both images are copied into the result.
 pub fn compare(gpa: Allocator, expected: Image, actual: Image, options: Options) CompareError!Result {
@@ -174,6 +174,9 @@ pub fn compare(gpa: Allocator, expected: Image, actual: Image, options: Options)
     const overlap_w = @min(expected.width, actual.width);
     const overlap_h = @min(expected.height, actual.height);
     const size_mismatch = expected.width != actual.width or expected.height != actual.height;
+    // Two valid images can still span a huge canvas (16384x1 against 1x16384); the per-pixel
+    // class map and the 3-panel composite scale with it.
+    if (@as(u64, width) * height > img.max_pixels) return error.ImageTooLarge;
 
     var e = try expected.clone(gpa);
     errdefer e.deinit(gpa);
@@ -299,6 +302,8 @@ pub fn compare(gpa: Allocator, expected: Image, actual: Image, options: Options)
 
 const transparent: Rgba = .{ .r = 0, .g = 0, .b = 0, .a = 0 };
 
+/// Largest first, so the most important change is region #1 and `max_regions` keeps the biggest;
+/// position breaks ties so the order (and the numbers drawn on images) is deterministic.
 fn regionLessThan(_: void, l: Region, r: Region) bool {
     if (l.pixel_count != r.pixel_count) return l.pixel_count > r.pixel_count;
     if (l.box.y != r.box.y) return l.box.y < r.box.y;
@@ -344,6 +349,9 @@ fn antialiased(image: Image, other: Image, x1: usize, y1: usize, w: usize, h: us
         (hasManySiblings(image, max_x, max_y, w, h) and hasManySiblings(other, max_x, max_y, w, h));
 }
 
+/// True when more than `sibling_limit` of the 8 neighbours of (x1, y1) have exactly its color,
+/// i.e. the pixel lies in a flat area rather than on an edge. A pixel on the image border counts
+/// one extra sibling, as in pixelmatch, so borders do not look like edges.
 fn hasManySiblings(image: Image, x1: usize, y1: usize, w: usize, h: usize) bool {
     const x0 = x1 -| 1;
     const y0 = y1 -| 1;
@@ -366,6 +374,8 @@ const Cluster = struct {
     y1: u32,
     diff: u64,
     aa: u64,
+    /// Merged into another cluster; dropped when mergeClusters compacts the list.
+    dead: bool = false,
 
     fn box(self: Cluster) Box {
         return .{ .x = self.x0, .y = self.y0, .width = self.x1 - self.x0 + 1, .height = self.y1 - self.y0 + 1 };
@@ -380,7 +390,7 @@ const confidence_shape = 0.5;
 pub const max_shift_search: i32 = 16;
 /// Regions larger than this (in pixels) skip shift detection to bound the cost.
 const max_shift_area: u64 = 256 * 256;
-/// Share of the region that may still mismatch after undoing a shift.
+/// Share of the changed pixels that may still mismatch after undoing a shift.
 const shift_mismatch_tolerance = 0.02;
 /// Share of the region that must be background for added/removed content.
 const background_majority = 0.95;
@@ -560,7 +570,7 @@ const Context = struct {
             }
             return r;
         }
-        if (self.detectShift(box)) |s| {
+        if (self.detectShift(box, c.diff + c.aa)) |s| {
             r.kind = .shift;
             r.dx = s.dx;
             r.dy = s.dy;
@@ -679,10 +689,13 @@ const Context = struct {
     const Shift = struct { dx: i32, dy: i32, confidence: f64 };
 
     /// Finds an offset (dx, dy) such that actual(p) == expected(p - d) over the region.
-    fn detectShift(self: *const Context, box: Box) ?Shift {
+    fn detectShift(self: *const Context, box: Box, changed: u64) ?Shift {
         const area = box.area();
-        if (area > max_shift_area) return null;
-        const allowed: u64 = @intFromFloat(@floor(@as(f64, @floatFromInt(area)) * shift_mismatch_tolerance));
+        if (area > max_shift_area or changed == 0) return null;
+        // The tolerance is a share of the changed pixels, not of the box: a thin recolored
+        // stroke fills a tiny part of its box, so any offset would "explain" it within 2% of
+        // the box area and the recolor would be reported as a shift.
+        const allowed: u64 = @intFromFloat(@floor(@as(f64, @floatFromInt(changed)) * shift_mismatch_tolerance));
         var best: ?Shift = null;
         var best_mismatch: u64 = std.math.maxInt(u64);
         var dy: i32 = -max_shift_search;
@@ -693,7 +706,7 @@ const Context = struct {
                 const limit = @min(allowed, best_mismatch -| 1);
                 if (self.shiftMismatch(box, dx, dy, limit)) |m| {
                     best_mismatch = m;
-                    best = .{ .dx = dx, .dy = dy, .confidence = confidence_certain - @as(f64, @floatFromInt(m)) / @as(f64, @floatFromInt(area)) };
+                    best = .{ .dx = dx, .dy = dy, .confidence = confidence_certain - @as(f64, @floatFromInt(m)) / @as(f64, @floatFromInt(changed)) };
                     if (m == 0) return best;
                 }
             }
@@ -735,6 +748,8 @@ fn mode(values: []u32) ?Rgba {
     return Rgba.unpack(best);
 }
 
+/// Pixels strictly between the inclusive intervals [a0, a1] and [b0, b1] on one axis; 0 when
+/// they touch or overlap.
 fn gap(a0: u32, a1: u32, b0: u32, b1: u32) u32 {
     const start = @max(a0, b0);
     const end = @min(a1, b1);
@@ -748,18 +763,22 @@ fn clusterLessThan(_: void, l: Cluster, r: Cluster) bool {
 
 /// Merges clusters whose boxes are within `distance` pixels on both axes and that
 /// agree on whether they count as failures. Repeats until stable.
+///
+/// Sort-and-sweep on x. A merged cluster is only marked dead and the list is compacted once
+/// per pass: removing it in place shifted the whole tail on every merge, which made noisy
+/// screenshots (hundreds of thousands of small clusters) quadratic.
 fn mergeClusters(list: *std.ArrayList(Cluster), distance: u32, ignore_aa: bool) void {
     var changed = true;
     while (changed) {
         changed = false;
         std.mem.sort(Cluster, list.items, {}, clusterLessThan);
-        var i: usize = 0;
-        while (i < list.items.len) : (i += 1) {
-            var j: usize = i + 1;
-            while (j < list.items.len) {
-                const a = &list.items[i];
-                const b = list.items[j];
+        const items = list.items;
+        for (0..items.len) |i| {
+            if (items[i].dead) continue;
+            const a = &items[i];
+            for (items[i + 1 ..]) |*b| {
                 if (b.x0 > a.x1 +| distance +| 1) break;
+                if (b.dead) continue;
                 const same_kind = !ignore_aa or ((a.diff > 0) == (b.diff > 0));
                 if (same_kind and gap(a.x0, a.x1, b.x0, b.x1) <= distance and gap(a.y0, a.y1, b.y0, b.y1) <= distance) {
                     a.x0 = @min(a.x0, b.x0);
@@ -768,12 +787,17 @@ fn mergeClusters(list: *std.ArrayList(Cluster), distance: u32, ignore_aa: bool) 
                     a.y1 = @max(a.y1, b.y1);
                     a.diff += b.diff;
                     a.aa += b.aa;
-                    _ = list.orderedRemove(j);
+                    b.dead = true;
                     changed = true;
-                } else {
-                    j += 1;
                 }
             }
         }
+        var kept: usize = 0;
+        for (items) |c| {
+            if (c.dead) continue;
+            items[kept] = c;
+            kept += 1;
+        }
+        list.shrinkRetainingCapacity(kept);
     }
 }

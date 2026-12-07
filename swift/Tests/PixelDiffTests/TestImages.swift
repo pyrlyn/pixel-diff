@@ -49,6 +49,14 @@ struct Canvas {
     }
 }
 
+/// Repository-level fixtures shared with the Kotlin tests.
+let fixturesDirectory = URL(fileURLWithPath: #filePath)
+    .deletingLastPathComponent() // PixelDiffTests
+    .deletingLastPathComponent() // Tests
+    .deletingLastPathComponent() // swift
+    .deletingLastPathComponent() // repository root
+    .appendingPathComponent("fixtures")
+
 func temporaryDirectory(_ name: String = #function) throws -> URL {
     let url = FileManager.default.temporaryDirectory
         .appendingPathComponent("pixeldiff-tests")

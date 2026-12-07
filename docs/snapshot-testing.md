@@ -6,7 +6,7 @@
 image and compares it with a baseline PNG checked into the repository:
 
 1. Rendering: an `NSView` is laid out, given the requested appearance (`.light` / `.dark`) and
-   drawn offscreen with `cacheDisplay` at `scale` (default 2) into an sRGB bitmap. A SwiftUI view is
+   drawn offscreen with `cacheDisplay` at `scale` (default 1) into an sRGB bitmap. A SwiftUI view is
    rendered with `ImageRenderer` at the same scale. `NSImage` and `CGImage` are compared as given
    (converted to sRGB first).
 2. Baseline lookup: `<directory of the test file>/__Snapshots__/<TestClass>/<name>.png`.
@@ -161,5 +161,8 @@ example with recorded baselines and a deliberate color-change failure.
   content); snapshot those through their hosting `NSView`.
 - Classification is heuristic: shifts are searched within ±16 px and for regions up to 256×256 px;
   larger moves are reported as `shapeChange` or added/removed pairs.
-- The prebuilt core is macOS-only (arm64, x86_64). The Zig core itself is portable; other
-  platforms need their own packaging.
+- The prebuilt XCFramework is macOS arm64 only; Intel Macs are not supported. The same core is
+  packaged for the JVM and Kotlin/Native on macOS arm64 and Linux; see [platforms.md](platforms.md).
+- Baseline names are sanitized to `[A-Za-z0-9._-]` (other characters become `-`), so two names
+  that differ only in such characters, for example `card/dark` and `card:dark`, share one baseline
+  file. Use names that stay distinct after sanitizing.

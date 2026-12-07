@@ -97,24 +97,35 @@ final class ArtifactWriterTests: XCTestCase {
     }
 
     /// Byte-exact golden files for the sample pair: the core output must not drift silently.
+    /// The Kotlin tests check the same files (fixtures/), so every binding is held to one output.
     /// Set PIXELDIFF_RECORD=1 to rewrite them after an intended change.
     func testGoldenCoreOutputs() throws {
         let (expected, actual) = try Canvas.samplePair()
         let comparison = try PixelDiff.compare(expected: expected, actual: actual)
-        let golden = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Golden")
         let outputs: [(String, Data)] = try [
-            ("sample-diff.png", comparison.diffPNG(title: "sample")),
-            ("sample-result.json", comparison.coreJSON(title: "sample")),
+            ("golden/sample-diff.png", comparison.diffPNG(title: "sample")),
+            ("golden/sample-result.json", comparison.coreJSON(title: "sample")),
+            ("sample/expected.png", expected.pngData()),
+            ("sample/actual.png", actual.pngData()),
         ]
         for (name, data) in outputs {
-            let url = golden.appendingPathComponent(name)
-            if SnapshotEnvironment.isRecording() || !FileManager.default.fileExists(atPath: url.path) {
-                try FileManager.default.createDirectory(at: golden, withIntermediateDirectories: true)
+            let url = fixturesDirectory.appendingPathComponent(name)
+            if SnapshotEnvironment.isRecording() {
+                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try data.write(to: url)
                 continue
             }
-            XCTAssertEqual(try Data(contentsOf: url), data, "\(name) differs from the golden file")
+            XCTAssertEqual(try Data(contentsOf: url), data, "\(name) differs from the fixture")
         }
+    }
+
+    /// The PNG fixtures decode to exactly the synthetic sample pair.
+    func testSampleFixturesDecodeToTheSamplePair() throws {
+        let (expected, actual) = try Canvas.samplePair()
+        let decodedExpected = try PixelImage(pngData: Data(contentsOf: fixturesDirectory.appendingPathComponent("sample/expected.png")))
+        let decodedActual = try PixelImage(pngData: Data(contentsOf: fixturesDirectory.appendingPathComponent("sample/actual.png")))
+        XCTAssertEqual(decodedExpected.rgba, expected.rgba)
+        XCTAssertEqual(decodedActual.rgba, actual.rgba)
     }
 
     func testMissingBaselineReport() throws {
