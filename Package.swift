@@ -58,7 +58,7 @@ let package = Package(
             name: "PixelDiffTests",
             dependencies: ["PixelDiff", "PixelDiffXCTest"],
             path: "swift/Tests/PixelDiffTests",
-            exclude: ["__Snapshots__", "Golden"]
+            exclude: ["__Snapshots__"]
         ),
     ]
 )
