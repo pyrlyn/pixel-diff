@@ -27,19 +27,21 @@ public enum SnapshotRenderer {
         guard let nsAppearance = NSAppearance(named: appearance.appearanceName) else {
             throw PixelDiffError.imageConversionFailed("appearance \(appearance.rawValue) unavailable")
         }
+        try validate(scale)
         view.appearance = nsAppearance
         view.layoutSubtreeIfNeeded()
         let size = view.bounds.size
-        let width = Int((size.width * scale).rounded())
-        let height = Int((size.height * scale).rounded())
-        guard width > 0, height > 0,
+        // Int(exactly:) instead of Int(_:): a NaN or huge size would trap and kill the test run.
+        guard let width = Int(exactly: (size.width * scale).rounded()),
+              let height = Int(exactly: (size.height * scale).rounded()),
+              width > 0, height > 0,
               let blank = NSBitmapImageRep(
                   bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height, bitsPerSample: bitsPerSample,
                   samplesPerPixel: samplesPerPixel, hasAlpha: true, isPlanar: false, colorSpaceName: .calibratedRGB,
                   bytesPerRow: 0, bitsPerPixel: 0
               ),
               let rep = blank.retagging(with: .sRGB)
-        else { throw PixelDiffError.imageConversionFailed("could not create a \(width)x\(height) bitmap for the view") }
+        else { throw PixelDiffError.imageConversionFailed("could not create a bitmap of \(size) at scale \(scale) for the view") }
         rep.size = size
         nsAppearance.performAsCurrentDrawingAppearance {
             view.cacheDisplay(in: view.bounds, to: rep)
@@ -50,11 +52,16 @@ public enum SnapshotRenderer {
 
     @MainActor
     public static func image<Content: View>(of content: Content, appearance: SnapshotAppearance, scale: CGFloat = defaultScale) throws -> CGImage {
+        try validate(scale)
         let scheme: ColorScheme = appearance == .dark ? .dark : .light
         let renderer = ImageRenderer(content: content.environment(\.colorScheme, scheme))
         renderer.scale = scale
         guard let image = renderer.cgImage else { throw PixelDiffError.imageConversionFailed("ImageRenderer produced no image") }
         return image
+    }
+
+    static func validate(_ scale: CGFloat) throws {
+        guard scale.isFinite, scale > 0 else { throw PixelDiffError.invalidOptions("scale must be finite and > 0, got \(scale)") }
     }
 }
 
