@@ -3,7 +3,7 @@
 //
 // pixel-diff: screenshot comparison for macOS tests.
 //
-// The comparison core is written in Zig (core/) and reaches Swift as a prebuilt universal static
+// The comparison core is written in Zig (core/) and reaches Swift as a prebuilt arm64 static
 // library packaged as CPixelDiff.xcframework. Consumers download it from the GitHub Release of the
 // version they depend on (immutable per tag, verified by `checksum`), so they do not need Zig.
 //
