@@ -13,12 +13,13 @@ static uint8_t *read_file(const char *path, size_t *len) {
     FILE *f = fopen(path, "rb");
     if (!f) return NULL;
     uint8_t *data = NULL;
-    if (fseek(f, 0, SEEK_END) == 0) {
-        long size = ftell(f);
-        if (size > 0 && fseek(f, 0, SEEK_SET) == 0 && (data = malloc((size_t)size))) {
-            *len = fread(data, 1, (size_t)size, f);
-        }
+    long size = -1;
+    if (fseek(f, 0, SEEK_END) == 0) size = ftell(f);
+    if (size > 0) {
+        int rewound = fseek(f, 0, SEEK_SET) == 0;
+        if (rewound) data = malloc((size_t)size);
     }
+    if (data) *len = fread(data, 1, (size_t)size, f);
     fclose(f);
     return data;
 }
@@ -61,8 +62,13 @@ int main(int argc, char **argv) {
     if (s == PD_OK) s = pd_result_render_png(result, "sample", &png);
     if (s == PD_OK) {
         FILE *out = fopen(argv[3], "wb");
-        if (!out || fwrite(png.data, 1, png.len, out) != png.len) s = PD_ERROR_INVALID_ARGUMENT;
-        if (out) fclose(out);
+        size_t written = 0;
+        if (out) {
+            written = fwrite(png.data, 1, png.len, out);
+            // fclose flushes the buffer, so a full disk can surface only here.
+            if (fclose(out) != 0) written = 0;
+        }
+        if (written != png.len) s = PD_ERROR_INVALID_ARGUMENT;
     }
     if (s != PD_OK) fprintf(stderr, "pixel-diff: %s\n", pd_status_message(s));
 
