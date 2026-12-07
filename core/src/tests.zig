@@ -329,3 +329,70 @@ test "diff composite has the expected geometry and decodes" {
     try testing.expect(decoded.width >= 3 * r.width + 2 * style.panel_gap + 2 * style.margin);
     try testing.expect(decoded.height > r.height + 2 * style.margin);
 }
+
+test "images and canvases above image.max_pixels are refused" {
+    const gpa = testing.allocator;
+    const side = 16384;
+    var pixel: [root.image.channels]u8 = @splat(0);
+    try testing.expectError(error.ImageTooLarge, Image.fromRgba(gpa, side + 1, side, &pixel));
+    try testing.expectError(error.ImageTooLarge, Image.init(gpa, std.math.maxInt(u32), 2));
+    // Each image is small, but together they span a 16384x16385 canvas.
+    var wide = try canvas(side, 1);
+    defer wide.deinit(gpa);
+    var tall = try canvas(1, side + 1);
+    defer tall.deinit(gpa);
+    try testing.expectError(error.ImageTooLarge, run(wide, tall, .{}));
+}
+
+test "a recolored thin diagonal line is not a shift" {
+    var e = try canvas(220, 220);
+    defer e.deinit(testing.allocator);
+    var a = try e.clone(testing.allocator);
+    defer a.deinit(testing.allocator);
+    for (10..210) |i| {
+        e.set(i, i, .{ .r = 0, .g = 0, .b = 0, .a = 255 });
+        a.set(i, i, red);
+    }
+    var r = try run(e, a, .{});
+    defer r.deinit();
+    try testing.expectEqual(@as(usize, 1), r.regions.len);
+    try testing.expect(r.regions[0].kind != Kind.shift);
+}
+
+test "dense noise merges into the same regions in linear-ish time" {
+    // Thousands of one-pixel clusters within the merge distance of each other: the old in-place
+    // removal made this quadratic. The result must be one region covering the noise.
+    const gpa = testing.allocator;
+    var e = try canvas(400, 300);
+    defer e.deinit(gpa);
+    var a = try e.clone(gpa);
+    defer a.deinit(gpa);
+    var y: usize = 0;
+    while (y < 300) : (y += 3) {
+        var x: usize = (y / 3) % 3;
+        while (x < 400) : (x += 3) a.set(x, y, red);
+    }
+    var r = try run(e, a, .{});
+    defer r.deinit();
+    try testing.expectEqual(@as(usize, 1), r.regions.len);
+    try testing.expectEqual(root.Box{ .x = 0, .y = 0, .width = 400, .height = 298 }, r.regions[0].box);
+    var split = try run(e, a, .{ .merge_distance = 1 });
+    defer split.deinit();
+    try testing.expectEqual(@as(usize, 64), split.regions.len);
+    try testing.expect(split.omitted_regions > 10000);
+}
+
+test "titles with invalid UTF-8 still give valid JSON" {
+    const gpa = testing.allocator;
+    var e = try canvas(8, 8);
+    defer e.deinit(gpa);
+    var r = try run(e, e, .{});
+    defer r.deinit();
+    const json = try root.report.resultJson(gpa, r, "bad\xff\xfe title \xe2\x82 \xf0\x9f\x98\x80 \xed\xa0\x80");
+    defer gpa.free(json);
+    try testing.expect(std.unicode.utf8ValidateSlice(json));
+    const parsed = try std.json.parseFromSlice(std.json.Value, gpa, json, .{});
+    defer parsed.deinit();
+    const title = parsed.value.object.get("title").?.string;
+    try testing.expectEqualStrings("bad\u{fffd}\u{fffd} title \u{fffd}\u{fffd} \u{1f600} \u{fffd}\u{fffd}\u{fffd}", title);
+}
