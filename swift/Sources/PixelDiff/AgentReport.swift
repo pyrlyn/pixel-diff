@@ -53,6 +53,7 @@ public struct AgentReport: Codable, Equatable, Sendable {
         public var report: String
         public var reportMarkdown: String
         public var coreResult: String?
+        public var heatmap: String? = nil
     }
 
     public struct EnvironmentInfo: Codable, Equatable, Sendable {
@@ -68,6 +69,7 @@ public struct AgentReport: Codable, Equatable, Sendable {
         public var ignoreAntialiasing: Bool
         public var maxDiffPixels: Int?
         public var maxDiffRatio: Double?
+        public var minimumSSIM: Double? = nil
         public var mergeDistance: Int
         public var maxRegions: Int
         public var ignoreRegions: [PixelRect]
@@ -84,6 +86,8 @@ public struct AgentReport: Codable, Equatable, Sendable {
         public var omittedRegions: Int
         public var expectedSize: PixelSize?
         public var actualSize: PixelSize
+        public var ssim: Double? = nil
+        public var ssimSamples: UInt64? = nil
     }
 
     public struct NormalizedRect: Codable, Equatable, Sendable {
@@ -217,6 +221,9 @@ extension AgentReport {
             return hints
         }
         guard let result else { return hints }
+        if reason == .structuralSimilarity {
+            hints.append("The structural similarity gate failed or no comparable unmasked pixels remain. Review the heatmap and the approved baseline.")
+        }
         for r in result.regions {
             let b = r.bounds
             let at = "region \(r.id) at (\(b.x), \(b.y)) size \(b.width)x\(b.height)"
@@ -256,9 +263,13 @@ extension AgentReport {
         lines.append("")
         let percent = result.diffRatio * AgentReport.percent
         lines.append("- Reason: \(reason.rawValue); \(result.diffPixels) px differ (\(String(format: "%.4f", percent))%), threshold \(options.threshold)")
+        if let minimum = options.minimumSSIM {
+            let score = result.ssim.map { String(format: "%.6f", $0) } ?? "unavailable"
+            lines.append("- Structural similarity (SSIM): \(score); required minimum \(minimum)")
+        }
         let expected = result.expectedSize.map { "\($0.width)x\($0.height)" } ?? "missing"
         lines.append("- Expected \(expected), actual \(result.actualSize.width)x\(result.actualSize.height)")
-        let diffs = [paths.diffPNG, paths.diffHTML].compactMap { $0 }
+        let diffs = [paths.diffPNG, paths.diffHTML, paths.heatmap].compactMap { $0 }
         if !diffs.isEmpty { lines.append("- Diff: " + diffs.map { "`\($0)`" }.joined(separator: ", ")) }
         lines.append("- Baseline: `\(paths.baseline)`")
         if !regions.isEmpty {
