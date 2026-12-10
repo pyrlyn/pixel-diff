@@ -42,6 +42,7 @@ public enum CLIParser {
       --threshold <0..1>       Per-pixel YIQ threshold (default 0.1)
       --max-diff-pixels <n>    Allowed differing pixels
       --max-diff-ratio <0..1>  Allowed differing share of the image
+      --min-ssim <0..1>        Additional structural similarity gate
       --ignore x,y,w,h         Ignore a rectangle (repeatable)
       --merge-distance <n>     Merge clusters closer than n px (default 8)
       --max-regions <n>        Report at most n regions (default 64)
@@ -92,6 +93,7 @@ public enum CLIParser {
             case "--format": format = try value(argument)
             case "--threshold": options.threshold = try number(argument, as: Double.self)
             case "--max-diff-pixels": options.maxDiffPixels = try number(argument, as: Int.self)
+            case "--min-ssim": options.minimumSSIM = try number(argument, as: Double.self)
             case "--max-diff-ratio": options.maxDiffRatio = try number(argument, as: Double.self)
             case "--merge-distance": options.mergeDistance = try number(argument, as: Int.self)
             case "--max-regions": options.maxRegions = try number(argument, as: Int.self)
