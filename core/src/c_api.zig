@@ -211,6 +211,15 @@ export fn pd_image_free(image: ?*Image) void {
 }
 
 export fn pd_compare(expected: ?*const Image, actual: ?*const Image, options: ?*const Options, out: ?*?*cmp.Result) c_int {
+    return compareImpl(expected, actual, options, null, out);
+}
+
+export fn pd_compare_with_ssim(expected: ?*const Image, actual: ?*const Image, options: ?*const Options, minimum_ssim: f64, out: ?*?*cmp.Result) c_int {
+    if (!(minimum_ssim >= 0 and minimum_ssim <= 1)) return status(.invalid_options);
+    return compareImpl(expected, actual, options, minimum_ssim, out);
+}
+
+fn compareImpl(expected: ?*const Image, actual: ?*const Image, options: ?*const Options, minimum_ssim: ?f64, out: ?*?*cmp.Result) c_int {
     const e = expected orelse return status(.invalid_argument);
     const a = actual orelse return status(.invalid_argument);
     const o = out orelse return status(.invalid_argument);
@@ -233,6 +242,7 @@ export fn pd_compare(expected: ?*const Image, actual: ?*const Image, options: ?*
             opts.ignore_regions = rects;
         }
     }
+    opts.minimum_ssim = minimum_ssim;
     const handle = gpa.create(cmp.Result) catch return status(.out_of_memory);
     handle.* = cmp.compare(gpa, e.*, a.*, opts) catch |err| {
         gpa.destroy(handle);
@@ -333,6 +343,27 @@ export fn pd_result_crop_png(result: ?*const cmp.Result, index: usize, source: c
     var c = root.render.crop(gpa, r.*, r.regions[index], s, .{}) catch |e| return errorStatus(e);
     defer c.deinit(gpa);
     const bytes = root.png.encode(gpa, c, .fast) catch |e| return errorStatus(e);
+    return give(o, bytes);
+}
+
+pub const Similarity = extern struct { score: f64, samples: u64, available: bool };
+export fn pd_result_ssim(result: ?*const cmp.Result, out: ?*Similarity) c_int {
+    const r = result orelse return status(.invalid_argument);
+    const o = out orelse return status(.invalid_argument);
+    const value = r.ssim orelse cmp.structuralSimilarity(r.*);
+    o.* = if (value) |v| .{ .score = v.score, .samples = v.samples, .available = true } else .{ .score = 0, .samples = 0, .available = false };
+    return status(.ok);
+}
+export fn pd_image_rect_fits(image: ?*const Image, rect: Rect) bool {
+    const i = image orelse return false;
+    return cmp.rectFits(i.*, .{ .x = rect.x, .y = rect.y, .width = rect.width, .height = rect.height });
+}
+export fn pd_result_heatmap_png(result: ?*const cmp.Result, out: ?*Buffer) c_int {
+    const r = result orelse return status(.invalid_argument);
+    const o = out orelse return status(.invalid_argument);
+    var image = cmp.heatmap(gpa, r.*) catch |e| return errorStatus(e);
+    defer image.deinit(gpa);
+    const bytes = root.png.encode(gpa, image, .fast) catch |e| return errorStatus(e);
     return give(o, bytes);
 }
 

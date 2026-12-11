@@ -9,7 +9,7 @@ const Rgba = img.Rgba;
 const Writer = std.Io.Writer;
 
 pub const schema_version = 1;
-pub const version = "0.1.2";
+pub const version = "0.2.0";
 
 /// Decimal places kept for ratios and other floats in JSON.
 const float_precision = 6;
@@ -170,7 +170,12 @@ pub fn writeResult(w: *Writer, r: cmp.Result, title: []const u8) Writer.Error!vo
     if (r.options.max_diff_pixels) |v| try w.print("{d}", .{v}) else try w.writeAll("null");
     try w.writeAll(",\"maxDiffRatio\":");
     if (r.options.max_diff_ratio) |v| try writeFloat(w, v) else try w.writeAll("null");
-    try w.print(",\"maxRegions\":{d},\"mergeDistance\":{d},\"threshold\":", .{ r.options.max_regions, r.options.merge_distance });
+    try w.print(",\"maxRegions\":{d},\"mergeDistance\":{d}", .{ r.options.max_regions, r.options.merge_distance });
+    if (r.options.minimum_ssim) |minimum| {
+        try w.writeAll(",\"minimumSSIM\":");
+        try writeFloat(w, minimum);
+    }
+    try w.writeAll(",\"threshold\":");
     try writeFloat(w, r.options.threshold);
     try w.print("}},\"passed\":{},\"reason\":", .{r.passed});
     try writeString(w, r.reason.name());
@@ -179,7 +184,16 @@ pub fn writeResult(w: *Writer, r: cmp.Result, title: []const u8) Writer.Error!vo
         if (i > 0) try w.writeByte(',');
         try writeRegion(w, region, r.width, r.height);
     }
-    try w.print("],\"schemaVersion\":{d},\"title\":", .{schema_version});
+    try w.print("],\"schemaVersion\":{d}", .{schema_version});
+    if (r.options.minimum_ssim != null) {
+        try w.writeAll(",\"ssim\":");
+        if (r.ssim) |value| {
+            try w.print("{{\"samples\":{d},\"score\":", .{value.samples});
+            try writeFloat(w, value.score);
+            try w.writeByte('}');
+        } else try w.writeAll("null");
+    }
+    try w.writeAll(",\"title\":");
     try writeString(w, title);
     try w.writeAll(",\"version\":");
     try writeString(w, version);

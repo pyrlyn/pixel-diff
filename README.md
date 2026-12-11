@@ -105,13 +105,32 @@ Exit codes: `0` pass, `1` images differ, `2` invalid input (missing file, bad PN
 `pixeldiff --help` lists all options (`--threshold`, `--max-diff-pixels`, `--max-diff-ratio`,
 `--ignore x,y,w,h`, `--merge-distance`, `--max-regions`, `--include-aa`, `--always`, `--name`).
 
+## Visual similarity and geometry (opt-in)
+
+The core also provides block SSIM (white-composited sRGB luma; non-overlapping 8×8 windows,
+population moments, sample-weighted mean), and an independent minimum SSIM gate. Use
+`--min-ssim 0.99` in the CLI or `CompareOptions(minimumSSIM: 0.99)` in Swift and
+`CompareOptions(minimumSSIM = 0.99)` in Kotlin. Existing YIQ threshold, pixel count/ratio,
+ignore masks and size failure rules still apply: SSIM never overrides a pixel or dimension
+failure. Unequal dimensions or a fully masked comparison do not supply a score and cannot pass
+this optional gate. The score is in [-1, 1]; the gate is in [0, 1].
+
+The heatmap (`Comparison.heatmapPNG()` in Swift, `Comparison.heatmapPng()` in Kotlin;
+`heatmap.png` when the gate is set) encodes raw perceptual delta at native canvas resolution:
+black means no delta, yellow/red means increasing delta, transparent means masked, magenta means
+missing. It is diagnostic, not a pass criterion. Use the existing repeatable rectangle masks for
+explicitly reviewed dynamic areas, and `PixelImage.contains` (Swift) / `PixelImage.rectFits`
+(Kotlin) / `pd_image_rect_fits` for a strict positive rectangle inside the image. Existing
+shift and resize regions help investigate layout; these image metrics do not discover semantic
+UI element frames.
+
 ## Use from Kotlin (JVM, macOS arm64, Linux)
 
 ```kotlin
 // build.gradle.kts (repository setup: docs/kotlin.md#dependency)
 kotlin {
     sourceSets {
-        commonMain.dependencies { implementation("dev.pyrlyn.pixeldiff:pixeldiff:0.1.2") }
+        commonMain.dependencies { implementation("dev.pyrlyn.pixeldiff:pixeldiff:0.2.0") }
     }
 }
 ```

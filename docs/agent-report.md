@@ -81,3 +81,12 @@ snapshot that has a report, with its status and path. `pixeldiff summary <dir>` 
   "status": "fail"
 }
 ```
+
+### Optional structural similarity
+
+When requested, `options.minimumSSIM` is the additional [0, 1] threshold.
+`result.ssim` and `result.ssimSamples` report the Zig-computed score and sample count when equal-size
+images have comparable pixels; otherwise they are absent. A pixel-pass comparison that fails this
+additional gate has reason `structuralSimilarity`. `paths.heatmap` points at the raw delta heatmap.
+The legacy report without an SSIM gate has no new fields. All tool-authored labels, descriptions,
+and hints are in English; user-supplied test names are not translated.

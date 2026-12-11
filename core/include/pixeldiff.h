@@ -49,6 +49,7 @@ typedef enum pd_reason {
     PD_REASON_NONE = 0,
     PD_REASON_PIXELS_DIFFER = 1,
     PD_REASON_SIZE_MISMATCH = 2,
+    PD_REASON_STRUCTURAL_SIMILARITY = 3,
 } pd_reason;
 
 /* Which diff artifacts to produce. PNG is the default. */
@@ -158,7 +159,7 @@ typedef struct pd_region {
     bool counts_as_failure;
 } pd_region;
 
-/* Library version, e.g. "0.1.2". */
+/* Library version, e.g. "0.2.0". */
 const char *pd_version(void);
 /* Static English message for a status code. */
 const char *pd_status_message(pd_status status);
@@ -183,6 +184,20 @@ void pd_image_free(pd_image *image);
 
 /* Compares actual against expected. options may be NULL for defaults. */
 pd_status pd_compare(const pd_image *expected, const pd_image *actual, const pd_options *options, pd_result **out);
+/* Additive gate; legacy pd_options ABI is unchanged. */
+pd_status pd_compare_with_ssim(const pd_image *expected, const pd_image *actual, const pd_options *options,
+                               double minimum_ssim, pd_result **out);
+typedef struct pd_similarity {
+    double score; /* [-1, 1], meaningful only if available */
+    uint64_t samples;
+    bool available;
+} pd_similarity;
+/* Similarity is unavailable for size mismatch or a fully masked overlap. */
+pd_status pd_result_ssim(const pd_result *result, pd_similarity *out);
+/* Strict positive rectangle within image bounds; never clips. */
+bool pd_image_rect_fits(const pd_image *image, pd_rect rect);
+/* Native-size raw delta heatmap; transparent masked pixels, magenta missing pixels. */
+pd_status pd_result_heatmap_png(const pd_result *result, pd_buffer *out);
 void pd_result_summary(const pd_result *result, pd_summary *out);
 pd_status pd_result_region(const pd_result *result, size_t index, pd_region *out);
 /* One-line English description of a region (UTF-8, not NUL-terminated). */

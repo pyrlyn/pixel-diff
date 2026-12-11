@@ -3,9 +3,10 @@
 //
 // pixel-diff: screenshot comparison for macOS tests.
 //
-// The comparison core is written in Zig (core/) and reaches Swift as a prebuilt arm64 static
-// library packaged as CPixelDiff.xcframework. Consumers download it from the GitHub Release of the
-// version they depend on (immutable per tag, verified by `checksum`), so they do not need Zig.
+// The comparison core is written in Zig (core/) and reaches Swift as a prebuilt universal
+// (arm64 + x86_64) static library packaged as CPixelDiff.xcframework. Consumers download it from
+// the GitHub Release of the version they depend on (immutable per tag, verified by `checksum`),
+// so they do not need Zig.
 //
 // Local development and CI build the core from source instead: set PIXELDIFF_LOCAL_CORE=1 and the
 // package uses core/zig-out/CPixelDiff.xcframework (made by `moon run core:build` or
@@ -14,10 +15,11 @@ import Foundation
 import PackageDescription
 
 /// Version of the release that carries the prebuilt core. Bump it whenever core/ changes.
-let coreVersion = "0.1.2"
+let coreVersion = "0.2.0"
 /// `swift package compute-checksum` of CPixelDiff.xcframework.zip; refreshed by
 /// `moon run core:release-update` (scripts/package-release.py --update-manifest).
-let coreChecksum = "5fc3553f7247720ef5dc7c775582462ba89560008d337d3bef0f85d8d5d5b643"
+/// Rebuilt from this tree's core; not the 0.1.1, 0.1.2 or pre-merge 0.2.0 asset.
+let coreChecksum = "0000000000000000000000000000000000000000000000000000000000000000"
 
 let useLocalCore = ProcessInfo.processInfo.environment["PIXELDIFF_LOCAL_CORE"] == "1"
 

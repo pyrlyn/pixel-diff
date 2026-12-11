@@ -22,10 +22,13 @@ public enum PixelDiff {
         let status = rects.withUnsafeBufferPointer { buffer in
             raw.ignore_regions = buffer.baseAddress
             raw.ignore_region_count = buffer.count
+            if let minimum = options.minimumSSIM {
+                return pd_compare_with_ssim(expected.handle, actual.handle, &raw, minimum, &out)
+            }
             return pd_compare(expected.handle, actual.handle, &raw, &out)
         }
         try Core.check(status)
-        return Comparison(handle: out!)
+        return Comparison(handle: out!, includeSimilarity: options.minimumSSIM != nil)
     }
 
     /// Loads two image files and compares them.
@@ -49,6 +52,9 @@ public enum PixelDiff {
 
     static func validate(_ options: CompareOptions) throws {
         guard (0...1).contains(options.threshold) else { throw PixelDiffError.invalidOptions("threshold must be in [0, 1]") }
+        if let minimum = options.minimumSSIM, !(0...1).contains(minimum) {
+            throw PixelDiffError.invalidOptions("minimumSSIM must be in [0, 1]")
+        }
         if let ratio = options.maxDiffRatio, !(0...1).contains(ratio) {
             throw PixelDiffError.invalidOptions("maxDiffRatio must be in [0, 1]")
         }
@@ -84,12 +90,32 @@ public final class Comparison: @unchecked Sendable {
     private let handle: OpaquePointer
     public let result: CompareResult
 
-    init(handle: OpaquePointer) {
+    init(handle: OpaquePointer, includeSimilarity: Bool = false) {
         self.handle = handle
-        result = Comparison.readResult(handle)
+        var summary = Comparison.readResult(handle)
+        if includeSimilarity { summary.structuralSimilarity = Comparison.readSimilarity(handle) }
+        result = summary
     }
 
     deinit { pd_result_free(handle) }
+
+    /// Structural similarity even when no gate was requested; nil if size differs or all pixels are masked.
+    public func structuralSimilarity() -> StructuralSimilarity? {
+        Self.readSimilarity(handle)
+    }
+
+    private static func readSimilarity(_ handle: OpaquePointer) -> StructuralSimilarity? {
+        var value = pd_similarity()
+        guard pd_result_ssim(handle, &value) == PD_OK, value.available else { return nil }
+        return StructuralSimilarity(score: value.score, samples: value.samples)
+    }
+
+    /// Raw perceptual-delta heatmap, computed entirely in the Zig core.
+    public func heatmapPNG() throws -> Data {
+        var buffer = pd_buffer()
+        try Core.check(pd_result_heatmap_png(handle, &buffer))
+        return Core.take(&buffer)
+    }
 
     /// Expected | Actual | Diff composite PNG with a metrics header.
     public func diffPNG(title: String = "") throws -> Data {
@@ -152,6 +178,7 @@ public final class Comparison: @unchecked Sendable {
         let reason: FailureReason = switch summary.reason {
         case PD_REASON_SIZE_MISMATCH: .sizeMismatch
         case PD_REASON_PIXELS_DIFFER: .pixelsDiffer
+        case PD_REASON_STRUCTURAL_SIMILARITY: .structuralSimilarity
         default: .none
         }
         return CompareResult(
