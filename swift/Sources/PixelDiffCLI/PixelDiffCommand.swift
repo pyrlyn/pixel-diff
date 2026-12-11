@@ -68,7 +68,7 @@ struct PixelDiffCommand {
             let directory = URL(fileURLWithPath: args.outputDirectory)
             let name = args.name ?? URL(fileURLWithPath: args.actual).deletingPathExtension().lastPathComponent
             var context = ComparisonContext(name: name, baselinePath: args.expected)
-            context.rerunCommand = rerunCommand(args)
+            context.rerunCommand = rerunCommand(args, format: format)
             context.updateBaselineCommand = "cp \(ArtifactWriter.shellQuote(args.actual)) \(ArtifactWriter.shellQuote(args.expected))"
             var paths: ArtifactPaths?
             if !result.passed || args.always {
@@ -101,18 +101,21 @@ struct PixelDiffCommand {
         print("report:    \(paths.report.path)")
     }
 
-    static func rerunCommand(_ args: CompareArguments) -> String {
-        var parts = ["pixeldiff", "compare", args.expected, args.actual, "--out", args.outputDirectory]
-        if let format = args.format { parts += ["--format", format] }
+    static func rerunCommand(_ args: CompareArguments, format: DiffOutputFormat) -> String {
+        // Pin the resolved format so a different environment cannot change the artifacts.
+        var parts = ["pixeldiff", "compare", args.expected, args.actual, "--out", args.outputDirectory, "--format", format.rawValue]
         let defaults = CompareOptions()
         if args.options.threshold != defaults.threshold { parts += ["--threshold", String(args.options.threshold)] }
         if let pixels = args.options.maxDiffPixels { parts += ["--max-diff-pixels", String(pixels)] }
         if let ratio = args.options.maxDiffRatio { parts += ["--max-diff-ratio", String(ratio)] }
+        if let minimum = args.options.minimumSSIM { parts += ["--min-ssim", String(minimum)] }
         if args.options.mergeDistance != defaults.mergeDistance { parts += ["--merge-distance", String(args.options.mergeDistance)] }
         if args.options.maxRegions != defaults.maxRegions { parts += ["--max-regions", String(args.options.maxRegions)] }
         for r in args.options.ignoreRegions { parts += ["--ignore", "\(r.x),\(r.y),\(r.width),\(r.height)"] }
         if !args.options.ignoreAntialiasing { parts.append("--include-aa") }
+        if args.always { parts.append("--always") }
         if let name = args.name { parts += ["--name", name] }
+        if args.timing { parts.append("--timing") }
         return parts.map(ArtifactWriter.shellQuote).joined(separator: " ")
     }
 

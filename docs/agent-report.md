@@ -27,6 +27,10 @@ code or accept a new baseline without looking at images.
 | `actions` | Commands: `rerun`, `updateBaseline`, `openDiff` |
 | `hints` | Short English suggestions derived from the region kinds |
 
+For CLI comparisons, the `rerun` action preserves the selected thresholds, optional SSIM gate,
+ignore rectangles, region settings, and reporting flags. It pins the resolved artifact format
+so a different `PIXELDIFF_FORMAT` environment cannot change the requested output.
+
 Read-only verification reports a missing baseline as **blocked** with reason **missingBaseline**.
 The result has passed=false, no expected size and zero measured differences because no comparison took place.
 The summary counts blocked checks in failed so command-line gates stay non-green.
