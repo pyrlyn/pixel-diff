@@ -18,6 +18,7 @@ public enum FailureReason: String, Codable, Sendable {
     case pixelsDiffer
     case sizeMismatch
     case missingBaseline
+    case structuralSimilarity
 }
 
 /// An RGBA8 color.
@@ -91,6 +92,8 @@ public struct CompareOptions: Equatable, Sendable {
     public var maxDiffPixels: Int?
     /// Fail when the differing share of the image exceeds this ratio in [0, 1].
     public var maxDiffRatio: Double?
+    /// Additional structural similarity gate, in [0, 1]; nil retains legacy behavior.
+    public var minimumSSIM: Double?
     /// Clusters at most this many pixels apart are merged into one region.
     public var mergeDistance: Int
     /// Only the largest regions are reported.
@@ -105,7 +108,8 @@ public struct CompareOptions: Equatable, Sendable {
         maxDiffRatio: Double? = nil,
         mergeDistance: Int = CompareOptions.defaultMergeDistance,
         maxRegions: Int = CompareOptions.defaultMaxRegions,
-        ignoreRegions: [PixelRect] = []
+        ignoreRegions: [PixelRect] = [],
+        minimumSSIM: Double? = nil
     ) {
         self.threshold = threshold
         self.ignoreAntialiasing = ignoreAntialiasing
@@ -114,6 +118,7 @@ public struct CompareOptions: Equatable, Sendable {
         self.mergeDistance = mergeDistance
         self.maxRegions = maxRegions
         self.ignoreRegions = ignoreRegions
+        self.minimumSSIM = minimumSSIM
     }
 }
 
@@ -143,6 +148,12 @@ public struct DiffRegion: Equatable, Sendable {
     public var description: String
 }
 
+/// Zig-computed structural similarity over unmasked pixels.
+public struct StructuralSimilarity: Equatable, Sendable {
+    public let score: Double
+    public let samples: UInt64
+}
+
 /// Outcome of a comparison.
 public struct CompareResult: Equatable, Sendable {
     public var passed: Bool
@@ -158,4 +169,5 @@ public struct CompareResult: Equatable, Sendable {
     /// Sorted by pixel count, largest first.
     public var regions: [DiffRegion]
     public var omittedRegions: Int
+    public var structuralSimilarity: StructuralSimilarity? = nil
 }

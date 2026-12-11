@@ -9,7 +9,7 @@ const Rgba = img.Rgba;
 const Writer = std.Io.Writer;
 
 pub const schema_version = 1;
-pub const version = "0.1.1";
+pub const version = "0.2.0";
 
 /// Decimal places kept for ratios and other floats in JSON.
 const float_precision = 6;
@@ -63,17 +63,37 @@ pub fn writeFloat(w: *Writer, value: f64) Writer.Error!void {
 }
 
 /// JSON string with escaping; '<', '>' and '&' are escaped so the JSON can be embedded in HTML.
+/// Text comes from callers (titles), so it may be any bytes: invalid UTF-8 becomes U+FFFD, one
+/// replacement per bad byte, because JSON must be valid UTF-8 for strict parsers.
 pub fn writeString(w: *Writer, s: []const u8) Writer.Error!void {
     try w.writeByte('"');
-    for (s) |ch| switch (ch) {
-        '"' => try w.writeAll("\\\""),
-        '\\' => try w.writeAll("\\\\"),
-        '\n' => try w.writeAll("\\n"),
-        '\r' => try w.writeAll("\\r"),
-        '\t' => try w.writeAll("\\t"),
-        '<', '>', '&' => try w.print("\\u{x:0>4}", .{ch}),
-        else => if (ch < ' ') try w.print("\\u{x:0>4}", .{ch}) else try w.writeByte(ch),
-    };
+    var i: usize = 0;
+    while (i < s.len) {
+        const ch = s[i];
+        if (ch >= 0x80) {
+            const len = std.unicode.utf8ByteSequenceLength(ch) catch 0;
+            const valid = len > 0 and i + len <= s.len and
+                if (std.unicode.utf8Decode(s[i..][0..len])) |_| true else |_| false;
+            if (valid) {
+                try w.writeAll(s[i..][0..len]);
+                i += len;
+            } else {
+                try w.writeAll("\\ufffd");
+                i += 1;
+            }
+            continue;
+        }
+        switch (ch) {
+            '"' => try w.writeAll("\\\""),
+            '\\' => try w.writeAll("\\\\"),
+            '\n' => try w.writeAll("\\n"),
+            '\r' => try w.writeAll("\\r"),
+            '\t' => try w.writeAll("\\t"),
+            '<', '>', '&' => try w.print("\\u{x:0>4}", .{ch}),
+            else => if (ch < ' ') try w.print("\\u{x:0>4}", .{ch}) else try w.writeByte(ch),
+        }
+        i += 1;
+    }
     try w.writeByte('"');
 }
 
@@ -150,7 +170,12 @@ pub fn writeResult(w: *Writer, r: cmp.Result, title: []const u8) Writer.Error!vo
     if (r.options.max_diff_pixels) |v| try w.print("{d}", .{v}) else try w.writeAll("null");
     try w.writeAll(",\"maxDiffRatio\":");
     if (r.options.max_diff_ratio) |v| try writeFloat(w, v) else try w.writeAll("null");
-    try w.print(",\"maxRegions\":{d},\"mergeDistance\":{d},\"threshold\":", .{ r.options.max_regions, r.options.merge_distance });
+    try w.print(",\"maxRegions\":{d},\"mergeDistance\":{d}", .{ r.options.max_regions, r.options.merge_distance });
+    if (r.options.minimum_ssim) |minimum| {
+        try w.writeAll(",\"minimumSSIM\":");
+        try writeFloat(w, minimum);
+    }
+    try w.writeAll(",\"threshold\":");
     try writeFloat(w, r.options.threshold);
     try w.print("}},\"passed\":{},\"reason\":", .{r.passed});
     try writeString(w, r.reason.name());
@@ -159,7 +184,16 @@ pub fn writeResult(w: *Writer, r: cmp.Result, title: []const u8) Writer.Error!vo
         if (i > 0) try w.writeByte(',');
         try writeRegion(w, region, r.width, r.height);
     }
-    try w.print("],\"schemaVersion\":{d},\"title\":", .{schema_version});
+    try w.print("],\"schemaVersion\":{d}", .{schema_version});
+    if (r.options.minimum_ssim != null) {
+        try w.writeAll(",\"ssim\":");
+        if (r.ssim) |value| {
+            try w.print("{{\"samples\":{d},\"score\":", .{value.samples});
+            try writeFloat(w, value.score);
+            try w.writeByte('}');
+        } else try w.writeAll("null");
+    }
+    try w.writeAll(",\"title\":");
     try writeString(w, title);
     try w.writeAll(",\"version\":");
     try writeString(w, version);

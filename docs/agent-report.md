@@ -15,7 +15,7 @@ code or accept a new baseline without looking at images.
 | Field | Meaning |
 |-------|---------|
 | `schemaVersion` | Report format version (1) |
-| `tool` | `{ "name": "pixel-diff", "version": "0.1.1" }` |
+| `tool` | `{ "name": "pixel-diff", "version": "0.2.0" }` |
 | `test` | `target`, `className`, `name`, `file`, `line` of the failing test (CLI: `name` only) |
 | `status` | `pass`, `fail` or `blocked` |
 | `reason` | `none`, `pixelsDiffer`, `sizeMismatch` or `missingBaseline` |
@@ -26,6 +26,10 @@ code or accept a new baseline without looking at images.
 | `regions` | One entry per changed region (below) |
 | `actions` | Commands: `rerun`, `updateBaseline`, `openDiff` |
 | `hints` | Short English suggestions derived from the region kinds |
+
+For CLI comparisons, the `rerun` action preserves the selected thresholds, optional SSIM gate,
+ignore rectangles, region settings, and reporting flags. It pins the resolved artifact format
+so a different `PIXELDIFF_FORMAT` environment cannot change the requested output.
 
 Read-only verification reports a missing baseline as **blocked** with reason **missingBaseline**.
 The result has passed=false, no expected size and zero measured differences because no comparison took place.
@@ -81,3 +85,12 @@ snapshot that has a report, with its status and path. `pixeldiff summary <dir>` 
   "status": "fail"
 }
 ```
+
+### Optional structural similarity
+
+When requested, `options.minimumSSIM` is the additional [0, 1] threshold.
+`result.ssim` and `result.ssimSamples` report the Zig-computed score and sample count when equal-size
+images have comparable pixels; otherwise they are absent. A pixel-pass comparison that fails this
+additional gate has reason `structuralSimilarity`. `paths.heatmap` points at the raw delta heatmap.
+The legacy report without an SSIM gate has no new fields. All tool-authored labels, descriptions,
+and hints are in English; user-supplied test names are not translated.

@@ -1,0 +1,15 @@
+// SPDX-License-Identifier: Apache-2.0
+.{
+    .name = .pixeldiff_kotlin_native,
+    .version = "0.2.0",
+    .fingerprint = 0x38a2a8258cd123e4,
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{
+        .pixeldiff_core = .{ .path = "../../core" },
+    },
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "pixeldiff_jni.c",
+    },
+}

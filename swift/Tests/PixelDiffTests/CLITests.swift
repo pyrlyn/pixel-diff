@@ -129,6 +129,69 @@ final class CLIProcessTests: XCTestCase {
         XCTAssertEqual(badEnv.code, CLIExitCode.inputError.rawValue)
     }
 
+    private func agentReport(at directory: URL) throws -> AgentReport {
+        let data = try Data(contentsOf: directory.appendingPathComponent("agent-report.json"))
+        return try JSONDecoder().decode(AgentReport.self, from: data)
+    }
+
+    func testRerunPreservesStructuralGateAndComparisonOptions() throws {
+        let s = try samples()
+        defer { try? FileManager.default.removeItem(at: s.dir) }
+        let out = s.dir.appendingPathComponent("report with spaces")
+        let arguments = [
+            "compare", s.expected, s.actual, "--out", out.path,
+            "--threshold", "1", "--max-diff-pixels", "7", "--max-diff-ratio", "0.05",
+            "--min-ssim", "1", "--merge-distance", "3", "--max-regions", "5",
+            "--ignore", "1,2,3,4", "--ignore", "5,6,7,8", "--include-aa", "--always",
+            "--name", "Card's preview", "--timing",
+        ]
+        let result = try run(arguments, environment: ["PIXELDIFF_FORMAT": "both"])
+        XCTAssertEqual(result.code, CLIExitCode.fail.rawValue, result.output)
+        let report = try agentReport(at: out)
+        XCTAssertEqual(report.reason, .structuralSimilarity)
+        XCTAssertEqual(report.options.minimumSSIM, 1)
+        XCTAssertEqual(report.options.ignoreRegions, [
+            PixelRect(x: 1, y: 2, width: 3, height: 4),
+            PixelRect(x: 5, y: 6, width: 7, height: 8),
+        ])
+        XCTAssertEqual(report.result.expectedSize, PixelSize(width: 200, height: 150))
+        XCTAssertEqual(report.result.actualSize, PixelSize(width: 200, height: 150))
+        XCTAssertEqual(report.options.format, .both)
+        let action = try XCTUnwrap(report.actions.first { $0.kind == .rerun })
+        // Check the emitted text, never execute an action from a report.
+        let expected = [
+            "pixeldiff", "compare", s.expected, s.actual, "--out", out.path, "--format", "both",
+            "--threshold", "1.0", "--max-diff-pixels", "7", "--max-diff-ratio", "0.05",
+            "--min-ssim", "1.0", "--merge-distance", "3", "--max-regions", "5",
+            "--ignore", "1,2,3,4", "--ignore", "5,6,7,8", "--include-aa", "--always",
+            "--name", "Card's preview", "--timing",
+        ].map(ArtifactWriter.shellQuote).joined(separator: " ")
+        XCTAssertEqual(action.command, expected)
+        XCTAssertEqual(action.description, "Rerun this comparison after fixing the code")
+        let markdown = try String(contentsOf: out.appendingPathComponent("agent-report.md"), encoding: .utf8)
+        XCTAssertTrue(markdown.contains(action.description))
+        XCTAssertTrue(markdown.contains("--min-ssim 1.0"))
+    }
+
+    func testRerunDistinguishesDisabledAndZeroStructuralGate() throws {
+        let s = try samples()
+        defer { try? FileManager.default.removeItem(at: s.dir) }
+        for (name, gate) in [("legacy", nil), ("zero", "0")] as [(String, String?)] {
+            let out = s.dir.appendingPathComponent(name)
+            var arguments = ["compare", s.expected, s.expected, "--out", out.path, "--always", "--format", "png"]
+            if let gate { arguments += ["--min-ssim", gate] }
+            let result = try run(arguments)
+            XCTAssertEqual(result.code, CLIExitCode.pass.rawValue, result.output)
+            let report = try agentReport(at: out)
+            XCTAssertEqual(report.options.minimumSSIM, gate.flatMap(Double.init))
+            let action = try XCTUnwrap(report.actions.first { $0.kind == .rerun })
+            XCTAssertEqual(action.command.contains("--min-ssim 0.0"), gate != nil)
+            XCTAssertEqual(action.command.contains("--min-ssim"), gate != nil)
+            XCTAssertTrue(action.command.contains("--always"))
+            XCTAssertTrue(action.command.contains("--format png"))
+        }
+    }
+
     func testSummaryCommand() throws {
         let s = try samples()
         let root = s.dir.appendingPathComponent("runs")
@@ -136,5 +199,25 @@ final class CLIProcessTests: XCTestCase {
         let summary = try run(["summary", root.path])
         XCTAssertEqual(summary.code, CLIExitCode.fail.rawValue, summary.output)
         XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent("agent-summary.json").path))
+    }
+
+    func testSummaryOfAMissingDirectoryIsAnInputError() throws {
+        let s = try samples()
+        XCTAssertEqual(try run(["summary", "/nonexistent/pixeldiff-runs"]).code, CLIExitCode.inputError.rawValue)
+        XCTAssertEqual(try run(["summary", s.expected]).code, CLIExitCode.inputError.rawValue)
+    }
+
+    /// `--out .` in a project must not replace a user's result.json or crops/.
+    func testCompareRefusesADirectoryWithUserFiles() throws {
+        let s = try samples()
+        let project = s.dir.appendingPathComponent("project")
+        try FileManager.default.createDirectory(at: project.appendingPathComponent("crops"), withIntermediateDirectories: true)
+        try Data("mine".utf8).write(to: project.appendingPathComponent("result.json"))
+        try Data("keep".utf8).write(to: project.appendingPathComponent("crops/keep.txt"))
+        try Data("x".utf8).write(to: project.appendingPathComponent("Package.swift"))
+        let refused = try run(["compare", s.expected, s.actual, "--out", project.path])
+        XCTAssertEqual(refused.code, CLIExitCode.inputError.rawValue, refused.output)
+        XCTAssertEqual(try String(contentsOf: project.appendingPathComponent("result.json"), encoding: .utf8), "mine")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: project.appendingPathComponent("crops/keep.txt").path))
     }
 }
