@@ -16,14 +16,20 @@ import dev.pyrlyn.pixeldiff.internal.registerCleaner
  * images plus a per-pixel class map); [result] stays readable after [close], the renderers throw
  * [IllegalStateException].
  */
-public class Comparison internal constructor(handle: Long) : AutoCloseable {
+public class Comparison internal constructor(handle: Long, includeSimilarity: Boolean = false) : AutoCloseable {
     private val ref = NativeRef(handle, Core::resultFree, "Comparison")
 
     @Suppress("unused") // Keeps the cleaner registered for as long as the comparison is reachable.
     private val cleaner = registerCleaner(this, ref)
 
     /** Metrics and regions, read once from the core. */
-    public val result: CompareResult = ref.borrow(::readResult)
+    public val result: CompareResult = ref.borrow { readResult(it, includeSimilarity) }
+
+    /** Structural similarity even when no gate was requested; `null` when the core cannot score the pair. */
+    public fun structuralSimilarity(): StructuralSimilarity? = ref.borrow { Core.resultSimilarity(it)?.toPublic() }
+
+    /** Raw perceptual-delta heatmap PNG, computed entirely in the Zig core. */
+    public fun heatmapPng(): ByteArray = ref.borrow { Core.resultHeatmapPng(it) }
 
     /** Expected | Actual | Diff composite PNG with a metrics header. [title] is cut at the first NUL. */
     public fun diffPng(title: String = ""): ByteArray = ref.borrow { Core.resultRenderPng(it, cTitle(title)) }
@@ -49,7 +55,7 @@ public class Comparison internal constructor(handle: Long) : AutoCloseable {
     override fun toString(): String = "Comparison(passed=${result.passed}, regions=${result.regions.size})"
 
     private companion object {
-        fun readResult(handle: Long): CompareResult {
+        fun readResult(handle: Long, includeSimilarity: Boolean): CompareResult {
             val s = Core.resultSummary(handle)
             // Same fallbacks as the Swift wrapper: a region the core cannot return is skipped and a
             // missing description becomes "", so one bad region never hides the others.
@@ -71,6 +77,7 @@ public class Comparison internal constructor(handle: Long) : AutoCloseable {
                 reason = when (s.reason) {
                     REASON_PIXELS_DIFFER -> FailureReason.PixelsDiffer
                     REASON_SIZE_MISMATCH -> FailureReason.SizeMismatch
+                    REASON_STRUCTURAL_SIMILARITY -> FailureReason.StructuralSimilarity
                     else -> FailureReason.None
                 },
                 canvasSize = size(s.width, s.height),
@@ -82,8 +89,11 @@ public class Comparison internal constructor(handle: Long) : AutoCloseable {
                 diffRatio = s.diffRatio,
                 regions = regions,
                 omittedRegions = s.omittedRegions.toInt(),
+                structuralSimilarity = if (includeSimilarity) Core.resultSimilarity(handle)?.toPublic() else null,
             )
         }
+
+        private fun dev.pyrlyn.pixeldiff.internal.RawSimilarity.toPublic() = StructuralSimilarity(score, samples)
 
         fun region(r: RawRegion, description: String): DiffRegion = DiffRegion(
             id = r.id.toInt(),
@@ -114,5 +124,6 @@ public class Comparison internal constructor(handle: Long) : AutoCloseable {
 
         const val REASON_PIXELS_DIFFER = 1
         const val REASON_SIZE_MISMATCH = 2
+        const val REASON_STRUCTURAL_SIMILARITY = 3
     }
 }

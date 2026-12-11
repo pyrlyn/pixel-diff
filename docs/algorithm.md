@@ -39,8 +39,14 @@ Both images, and the canvas (the larger width by the larger height), are limited
 - Otherwise the comparison fails when `counted > maxDiffPixels` or
   `counted / (width * height) > maxDiffRatio` (whichever limits are set).
 - A size mismatch always fails.
+- `minimumSSIM`, when set, is an extra gate. It does not replace the pixel or size checks. The
+  score is block SSIM on equal-size images: white-composited sRGB luma, non-overlapping 8×8
+  blocks (a partial block at the edge is included), population moments, weighted by the number
+  of unmasked pixels. Ignore masks are excluded. The score is in [-1, 1]; a missing score
+  (different sizes, or every pixel masked) fails the gate. The heatmap is a raw perceptual-delta
+  image and never decides pass or fail.
 
-`reason` is `none`, `pixelsDiffer` or `sizeMismatch`.
+`reason` is `none`, `pixelsDiffer`, `sizeMismatch` or `structuralSimilarity`.
 
 ## 5. Clustering
 
@@ -85,5 +91,7 @@ gets a one-line English `description`, for example
   three panels.
 - Crops (`render.crop`): expected, actual and diff crops of each region with an 8 px margin.
 - `diff.html` (`html.zig`): see [snapshot-testing.md](snapshot-testing.md#html-viewer).
+- `heatmap.png` is the native-size raw delta: black is unchanged, yellow and red increase with
+  delta, ignored pixels are transparent, missing pixels are magenta.
 - PNG output is RGBA8 with no metadata (no timestamps, no gamma or color chunks), so encoding is
   reproducible. Large composites use the fast deflate level.

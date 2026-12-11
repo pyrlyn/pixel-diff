@@ -27,6 +27,13 @@ public class PixelImage private constructor(handle: Long) : AutoCloseable {
 
     internal fun <R> borrow(block: (Long) -> R): R = ref.borrow(block)
 
+    /**
+     * Whether [rect] is a positive rectangle completely inside this image.
+     * The core does not clip; a negative or empty size is not inside.
+     */
+    public fun contains(rect: PixelRect): Boolean =
+        ref.borrow { Core.imageRectFits(it, rect.x, rect.y, rect.width, rect.height) }
+
     /** A copy of the pixels: straight RGBA8, `width * height * 4` bytes, row-major. */
     public fun rgba(): ByteArray {
         val count = width.toLong() * height * BYTES_PER_PIXEL

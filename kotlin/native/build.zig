@@ -47,8 +47,8 @@ pub fn build(b: *std.Build) void {
         .strip = true,
     });
     jni_mod.addIncludePath(core.path("include"));
-    // jni.h is the JDK's; the shim uses only fixed-width JNI types, which are identical on every
-    // LP64 platform, so one host JDK's headers serve all JVM targets built here.
+    // jni.h is the JDK's. LP64 targets share the host jni_md.h. Windows is LLP64 and must be given
+    // kotlin/native/include/win32 instead; the shim still only moves integers and pointers.
     jni_mod.addSystemIncludePath(.{ .cwd_relative = jni_include.? });
     jni_mod.addSystemIncludePath(.{ .cwd_relative = jni_md_include.? });
     jni_mod.addCSourceFile(.{

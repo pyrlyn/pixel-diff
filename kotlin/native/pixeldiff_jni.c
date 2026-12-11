@@ -19,7 +19,7 @@
 
 // Bumped whenever a native signature below changes; the Kotlin loader refuses a library built
 // for another layout instead of failing later with UnsatisfiedLinkError or reading garbage.
-#define PD_JNI_ABI 1
+#define PD_JNI_ABI 2
 
 #define SUMMARY_LONGS 13
 #define SUMMARY_DOUBLES 1
@@ -183,11 +183,12 @@ void JNI_FN(imageFree)(JNIEnv *env, jclass cls, jlong handle) {
     pd_image_free(image_of(handle));
 }
 
-// rects holds x, y, width, height for each ignore region.
-jint JNI_FN(compare)(JNIEnv *env, jclass cls, jlong expected, jlong actual, jdouble threshold,
-                     jboolean ignoreAntialiasing, jlong maxDiffPixels, jdouble maxDiffRatio,
-                     jint mergeDistance, jint maxRegions, jintArray rects, jlongArray out) {
-    (void)cls;
+// rects holds x, y, width, height for each ignore region. use_ssim selects pd_compare_with_ssim;
+// the legacy pd_compare entry point leaves the options struct unchanged.
+static jint compare_call(JNIEnv *env, jlong expected, jlong actual, jdouble threshold,
+                         jboolean ignoreAntialiasing, jlong maxDiffPixels, jdouble maxDiffRatio,
+                         jint mergeDistance, jint maxRegions, jintArray rects, int use_ssim,
+                         jdouble minimum_ssim, jlongArray out) {
     if (mergeDistance < 0 || maxRegions < 0) return PD_ERROR_INVALID_OPTIONS;
     pd_options options;
     pd_options_init(&options);
@@ -210,9 +211,59 @@ jint JNI_FN(compare)(JNIEnv *env, jclass cls, jlong expected, jlong actual, jdou
         options.ignore_region_count = (size_t)(count / 4);
     }
     pd_result *result = NULL;
-    pd_status status = pd_compare(image_of(expected), image_of(actual), &options, &result);
+    pd_status status = use_ssim
+        ? pd_compare_with_ssim(image_of(expected), image_of(actual), &options, minimum_ssim, &result)
+        : pd_compare(image_of(expected), image_of(actual), &options, &result);
     if (values != NULL) (*env)->ReleaseIntArrayElements(env, rects, values, JNI_ABORT);
     return status == PD_OK ? store_handle(env, out, result) : (jint)status;
+}
+
+jint JNI_FN(compare)(JNIEnv *env, jclass cls, jlong expected, jlong actual, jdouble threshold,
+                     jboolean ignoreAntialiasing, jlong maxDiffPixels, jdouble maxDiffRatio,
+                     jint mergeDistance, jint maxRegions, jintArray rects, jlongArray out) {
+    (void)cls;
+    return compare_call(env, expected, actual, threshold, ignoreAntialiasing, maxDiffPixels, maxDiffRatio,
+                        mergeDistance, maxRegions, rects, 0, 0, out);
+}
+
+jint JNI_FN(compareWithSsim)(JNIEnv *env, jclass cls, jlong expected, jlong actual, jdouble threshold,
+                             jboolean ignoreAntialiasing, jlong maxDiffPixels, jdouble maxDiffRatio,
+                             jint mergeDistance, jint maxRegions, jintArray rects, jdouble minimumSsim,
+                             jlongArray out) {
+    (void)cls;
+    return compare_call(env, expected, actual, threshold, ignoreAntialiasing, maxDiffPixels, maxDiffRatio,
+                        mergeDistance, maxRegions, rects, 1, minimumSsim, out);
+}
+
+jboolean JNI_FN(imageRectFits)(JNIEnv *env, jclass cls, jlong image, jint x, jint y, jint width, jint height) {
+    (void)env;
+    (void)cls;
+    pd_rect rect = {x, y, width, height};
+    return pd_image_rect_fits(image_of(image), rect) ? JNI_TRUE : JNI_FALSE;
+}
+
+// longs: available, samples. doubles: score.
+jint JNI_FN(resultSsim)(JNIEnv *env, jclass cls, jlong handle, jlongArray longs, jdoubleArray doubles) {
+    (void)cls;
+    if (longs == NULL || doubles == NULL || (*env)->GetArrayLength(env, longs) != 2 ||
+        (*env)->GetArrayLength(env, doubles) != 1) {
+        return PD_ERROR_INVALID_ARGUMENT;
+    }
+    pd_similarity value = {0};
+    pd_status status = pd_result_ssim(result_of(handle), &value);
+    if (status != PD_OK) return status;
+    jlong l[2] = {value.available ? 1 : 0, (jlong)value.samples};
+    jdouble d[1] = {value.score};
+    (*env)->SetLongArrayRegion(env, longs, 0, 2, l);
+    (*env)->SetDoubleArrayRegion(env, doubles, 0, 1, d);
+    return PD_OK;
+}
+
+jint JNI_FN(resultHeatmapPng)(JNIEnv *env, jclass cls, jlong handle, jobjectArray out) {
+    (void)cls;
+    pd_buffer buffer = {0};
+    pd_status status = pd_result_heatmap_png(result_of(handle), &buffer);
+    return status == PD_OK ? take_buffer(env, &buffer, out) : (jint)status;
 }
 
 // Layout of longs: passed, reason, width, height, expected width, expected height, actual width,

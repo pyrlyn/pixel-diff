@@ -25,6 +25,22 @@ fn run(e: Image, a: Image, options: root.Options) !root.Result {
     return root.compare.compare(testing.allocator, e, a, options);
 }
 
+test "translucent pixels are compared after compositing" {
+    var e = try canvas(4, 4);
+    defer e.deinit(testing.allocator);
+    var a = try e.clone(testing.allocator);
+    defer a.deinit(testing.allocator);
+    a.set(1, 1, .{ .r = 255, .g = 0, .b = 0, .a = 128 });
+    var legacy = try run(e, a, .{});
+    defer legacy.deinit();
+    try testing.expect(!legacy.passed);
+    try testing.expect(legacy.diff_pixels >= 1);
+    var gated = try run(e, a, .{ .minimum_ssim = 1 });
+    defer gated.deinit();
+    try testing.expect(gated.ssim.?.score < 1);
+    try testing.expectEqual(@as(u64, 16), gated.ssim.?.samples);
+}
+
 test "identical images pass with no regions" {
     var e = try canvas(32, 32);
     defer e.deinit(testing.allocator);

@@ -35,6 +35,12 @@ internal class RawSummary(
     val omittedRegions: Long,
 )
 
+/** `pd_similarity` when the core can score the pair. */
+internal class RawSimilarity(
+    val score: Double,
+    val samples: Long,
+)
+
 /** `pd_region`, field for field, widened to signed types; colors packed as 0xRRGGBBAA. */
 internal class RawRegion(
     val id: Long,
@@ -92,10 +98,18 @@ internal expect object Core {
 
     fun imageFree(image: Long)
 
-    /** [options] were validated by the caller. */
+    /** Strict positive rectangle inside the image; never clips. */
+    fun imageRectFits(image: Long, x: Int, y: Int, width: Int, height: Int): Boolean
+
+    /** [options] were validated by the caller. `minimumSSIM == null` calls `pd_compare`. */
     fun compare(expected: Long, actual: Long, options: dev.pyrlyn.pixeldiff.CompareOptions): Long
 
     fun resultSummary(result: Long): RawSummary
+
+    /** `null` when the images differ in size or every pixel is masked. */
+    fun resultSimilarity(result: Long): RawSimilarity?
+
+    fun resultHeatmapPng(result: Long): ByteArray
 
     /** Throws [CoreException] with `PD_ERROR_OUT_OF_RANGE` past the last region. */
     fun resultRegion(result: Long, index: Int): RawRegion

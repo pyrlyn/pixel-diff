@@ -30,10 +30,12 @@ val nativeTriples = mapOf(
 )
 
 // JVM platform directory (os-arch, as NativeLoader.kt computes it) -> Zig target triple.
+// Windows is LLP64, so its jni_md.h is the one in native/include/win32, not the host JDK's.
 val jvmTriples = mapOf(
     "macos-aarch64" to "aarch64-macos.11.0",
     "linux-x86_64" to "x86_64-linux-gnu.2.17",
     "linux-aarch64" to "aarch64-linux-gnu.2.17",
+    "windows-x86_64" to "x86_64-windows-gnu",
 )
 
 val zigSources = files(
@@ -44,6 +46,7 @@ val zigSources = files(
     zigProject.resolve("build.zig"),
     zigProject.resolve("build.zig.zon"),
     zigProject.resolve("pixeldiff_jni.c"),
+    zigProject.resolve("include/win32/jni_md.h"),
 )
 val zigCache = layout.buildDirectory.dir("zig-cache")
 
@@ -58,7 +61,14 @@ val jniMdDir = when {
     else -> "win32"
 }
 
-fun registerZig(name: String, step: String, triple: String, prefix: Provider<Directory>, jni: Boolean) =
+fun registerZig(
+    name: String,
+    step: String,
+    triple: String,
+    prefix: Provider<Directory>,
+    jni: Boolean,
+    jniMd: Provider<File>? = null,
+) =
     tasks.register<Exec>(name) {
         group = "zig"
         description = "zig build $step for $triple"
@@ -69,7 +79,9 @@ fun registerZig(name: String, step: String, triple: String, prefix: Provider<Dir
         val skip = skipZig
         val cache = zigCache
         val include = jdkInclude
-        val mdDir = jniMdDir
+        // A plain path: a Provider created in this script cannot be stored in the configuration cache.
+        val mdPath = jniMd?.get()?.absolutePath
+        val hostMd = jniMdDir
         onlyIf("pixeldiff.skipZig is not set") { !skip.get() }
         workingDir(zigProject)
         executable(zig.get())
@@ -81,8 +93,9 @@ fun registerZig(name: String, step: String, triple: String, prefix: Provider<Dir
                 )
                 if (jni) {
                     val dir = include.get()
+                    val headers = mdPath ?: dir.resolve(hostMd).path
                     args += "-Djni-include=${dir.path}"
-                    args += "-Djni-md-include=${dir.resolve(mdDir).path}"
+                    args += "-Djni-md-include=$headers"
                 }
                 args
             },
@@ -131,16 +144,24 @@ kotlin {
 
 // JNI libraries for every JVM platform, packed into the jar under
 // dev/pyrlyn/pixeldiff/native/<os>-<arch>/ where NativeLoader looks for them.
+val windowsJniMd = providers.provider { zigProject.resolve("include/win32") }
+val hostJniMd: Provider<File> = jdkInclude.map { it.resolve(jniMdDir) }
 val zigJniTasks = jvmTriples.map { (platform, triple) ->
     val taskName = "zigJni" + platform.split('-').joinToString("") { it.replaceFirstChar(Char::uppercase) }
-    Triple(platform, layout.buildDirectory.dir("zig/jni/$platform"), registerZig(taskName, "jni", triple, layout.buildDirectory.dir("zig/jni/$platform"), jni = true))
+    val md = if (platform.startsWith("windows")) windowsJniMd else hostJniMd
+    Triple(platform, layout.buildDirectory.dir("zig/jni/$platform"), registerZig(taskName, "jni", triple, layout.buildDirectory.dir("zig/jni/$platform"), jni = true, jniMd = md))
 }
 val jniResources = tasks.register<Sync>("jniResources") {
     into(layout.buildDirectory.dir("generated/jniResources"))
     zigJniTasks.forEach { (platform, prefix, zigTask) ->
         dependsOn(zigTask)
+        // Unix shared libraries are installed under lib/; the Windows DLL is installed under bin/.
         from(prefix.map { it.dir("lib") }) {
             include("*.so", "*.dylib")
+            into("dev/pyrlyn/pixeldiff/native/$platform")
+        }
+        from(prefix.map { it.dir("bin") }) {
+            include("*.dll")
             into("dev/pyrlyn/pixeldiff/native/$platform")
         }
     }

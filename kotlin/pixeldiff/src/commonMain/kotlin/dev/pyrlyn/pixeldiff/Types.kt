@@ -49,6 +49,9 @@ public enum class FailureReason(public val wireName: String) {
 
     /** The images have different sizes; this always fails. */
     SizeMismatch("sizeMismatch"),
+
+    /** The optional structural-similarity gate failed, or no unmasked pixels could be scored. */
+    StructuralSimilarity("structuralSimilarity"),
 }
 
 /** An RGBA8 color; every channel is in `0..255`. */
@@ -153,6 +156,12 @@ public data class DiffRegion(
     public val description: String,
 )
 
+/** Zig-computed structural similarity over unmasked pixels. */
+public data class StructuralSimilarity(
+    public val score: Double,
+    public val samples: Long,
+)
+
 /** Outcome of a comparison. */
 public data class CompareResult(
     public val passed: Boolean,
@@ -171,4 +180,6 @@ public data class CompareResult(
     public val regions: List<DiffRegion>,
     /** Regions dropped by [CompareOptions.maxRegions]. */
     public val omittedRegions: Int,
+    /** Set only when [CompareOptions.minimumSSIM] was set; `null` when the core cannot score the pair. */
+    public val structuralSimilarity: StructuralSimilarity? = null,
 )

@@ -35,12 +35,12 @@ dependencyResolutionManagement {
 // build.gradle.kts
 kotlin {
     sourceSets {
-        commonMain.dependencies { implementation("dev.pyrlyn.pixeldiff:pixeldiff:0.1.2") }
+        commonMain.dependencies { implementation("dev.pyrlyn.pixeldiff:pixeldiff:0.2.0") }
     }
 }
 ```
 
-A JVM-only project can depend on `dev.pyrlyn.pixeldiff:pixeldiff-jvm:0.1.2`.
+A JVM-only project can depend on `dev.pyrlyn.pixeldiff:pixeldiff-jvm:0.2.0`.
 
 ## Example
 
@@ -73,11 +73,11 @@ listed [below](#differences-from-the-swift-package).
 
 | Type | What it is |
 |------|------------|
-| `PixelImage` | A native RGBA8 image. `fromRgba(bytes, width, height)`, `decodePng(bytes)`, `width`, `height`, `rgba()` (a copy), `encodePng(PngCompression)`, `close()`. `BYTES_PER_PIXEL = 4`. |
+| `PixelImage` | A native RGBA8 image. `fromRgba(bytes, width, height)`, `decodePng(bytes)`, `width`, `height`, `rgba()` (a copy), `encodePng(PngCompression)`, `contains(rect)`, `close()`. `BYTES_PER_PIXEL = 4`. |
 | `PixelDiff` | `compare(expected, actual, options)` for images or PNG bytes, `version` (core version). |
-| `CompareOptions` | `threshold = 0.1`, `ignoreAntialiasing = true`, `maxDiffPixels: Long? = null`, `maxDiffRatio: Double? = null`, `mergeDistance = 8`, `maxRegions = 64`, `ignoreRegions: List<PixelRect>`. Validated before the core is called. |
-| `Comparison` | `result: CompareResult` (read once), `diffPng(title)`, `diffHtml(title)`, `coreJson(title)`, `cropPng(regionIndex, CropSource)`, `close()`. |
-| `CompareResult` | `passed`, `reason: FailureReason`, `canvasSize`, `expectedSize`, `actualSize`, `diffPixels`, `antialiasedPixels`, `ignoredPixels`, `diffRatio`, `regions`, `omittedRegions`. |
+| `CompareOptions` | `threshold = 0.1`, `ignoreAntialiasing = true`, `maxDiffPixels: Long? = null`, `maxDiffRatio: Double? = null`, `mergeDistance = 8`, `maxRegions = 64`, `ignoreRegions: List<PixelRect>`, `minimumSSIM: Double? = null`. Validated before the core is called. `null` keeps the previous `pd_compare` behavior. |
+| `Comparison` | `result: CompareResult` (read once), `structuralSimilarity()`, `heatmapPng()`, `diffPng(title)`, `diffHtml(title)`, `coreJson(title)`, `cropPng(regionIndex, CropSource)`, `close()`. |
+| `CompareResult` | `passed`, `reason: FailureReason`, `canvasSize`, `expectedSize`, `actualSize`, `diffPixels`, `antialiasedPixels`, `ignoredPixels`, `diffRatio`, `regions`, `omittedRegions`, `structuralSimilarity` (set only when `minimumSSIM` is set). |
 | `DiffRegion` | `id` (1-based, as drawn on `diff.png`), `kind: DiffKind`, `bounds: PixelRect`, `pixelCount`, `areaRatio`, `confidence`, `colorExpected` / `colorActual: RgbaColor`, `deltaE`, `dx`, `dy`, `scaleX`, `scaleY`, `sizeExpected`, `sizeActual`, `countsAsFailure`, `description`. |
 | `DiffKind` | `ColorChange`, `ContentAdded`, `ContentRemoved`, `Shift`, `Resize`, `ShapeChange`, `AntialiasOnly`, `SizeMismatch`; `wireName` is the JSON name. |
 | `DiffOutputFormat` | `Png`, `Html`, `Both`; `parse(text)`, `resolve(parameter, cliValue, environment)` with the same priority as Swift. |
@@ -101,7 +101,7 @@ Every failure is a subclass of the sealed `PixelDiffException`, except use after
 
 | Exception | When |
 |-----------|------|
-| `InvalidOptionsException(reason)` | `threshold` or `maxDiffRatio` outside `[0, 1]` or NaN, a negative `maxDiffPixels`, `mergeDistance` or `maxRegions`, an ignore rectangle with a negative size |
+| `InvalidOptionsException(reason)` | `threshold`, `maxDiffRatio` or `minimumSSIM` outside `[0, 1]` or NaN, a negative `maxDiffPixels`, `mergeDistance` or `maxRegions`, an ignore rectangle with a negative size |
 | `ImageConversionException(reason)` | Negative width or height, or a result too large for a `ByteArray` |
 | `CoreException(code, statusMessage)` | The core returned a status; `status: CoreStatus` names it (`InvalidArgument`, `Decode`, `OutOfMemory`, `InvalidOptions`, `Unsupported`, `OutOfRange`) |
 | `UnknownOutputFormatException(value, source)` | `DiffOutputFormat.resolve` got an unknown CLI or environment value |
@@ -141,7 +141,7 @@ On first use the JVM side loads `libpixeldiff_jni` once per class loader:
 
 1. If the system property `pixeldiff.library.path` is set, the file it names.
 2. Otherwise `dev/pyrlyn/pixeldiff/native/<os>-<arch>/` from the jar, where `<os>-<arch>` is one of
-   `macos-aarch64`, `linux-x86_64`, `linux-aarch64`. The file is copied into a new private
+   `macos-aarch64`, `linux-x86_64`, `linux-aarch64`, `windows-x86_64`. The file is copied into a new private
    temporary directory (deleted on exit) and loaded from there.
 
 The library reports an ABI version, and a mismatch with the Kotlin classes is refused. Any failure

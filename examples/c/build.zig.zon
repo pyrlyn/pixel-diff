@@ -1,10 +1,10 @@
 .{
     .name = .pixeldiff_c_example,
-    .version = "0.1.2",
+    .version = "0.2.0",
     .fingerprint = 0x4a1705a7a9d42d7b,
     .minimum_zig_version = "0.17.1",
     .dependencies = .{
         .pixeldiff_core = .{ .path = "../../core" },
     },
-    .paths = .{ "build.zig", "build.zig.zon", "compare.c" },
+    .paths = .{ "build.zig", "build.zig.zon", "compare.c", "suite.c" },
 }

@@ -51,7 +51,7 @@ input; the shared fixtures in `fixtures/` check that.
 ```swift
 // Package.swift
 dependencies: [
-    .package(url: "https://github.com/pyrlyn/pixel-diff", from: "0.1.2"),
+    .package(url: "https://github.com/pyrlyn/pixel-diff", from: "0.2.0"),
 ],
 targets: [
     .testTarget(
@@ -103,7 +103,7 @@ swift build -c release --product pixeldiff
 
 Exit codes: `0` pass, `1` images differ, `2` invalid input (missing file, bad PNG, bad option).
 `pixeldiff --help` lists all options (`--threshold`, `--max-diff-pixels`, `--max-diff-ratio`,
-`--ignore x,y,w,h`, `--merge-distance`, `--max-regions`, `--include-aa`, `--always`, `--name`).
+`--ignore x,y,w,h`, `--min-ssim`, `--merge-distance`, `--max-regions`, `--include-aa`, `--always`, `--name`).
 
 ## Visual similarity and geometry (opt-in)
 
@@ -119,7 +119,7 @@ The heatmap (`Comparison.heatmapPNG()` in Swift, `Comparison.heatmapPng()` in Ko
 `heatmap.png` when the gate is set) encodes raw perceptual delta at native canvas resolution:
 black means no delta, yellow/red means increasing delta, transparent means masked, magenta means
 missing. It is diagnostic, not a pass criterion. Use the existing repeatable rectangle masks for
-explicitly reviewed dynamic areas, and `PixelImage.contains` (Swift) / `PixelImage.rectFits`
+explicitly reviewed dynamic areas, and `PixelImage.contains` (Swift and Kotlin)
 (Kotlin) / `pd_image_rect_fits` for a strict positive rectangle inside the image. Existing
 shift and resize regions help investigate layout; these image metrics do not discover semantic
 UI element frames.
@@ -151,7 +151,7 @@ fun diffOrNull(expectedPng: ByteArray, actualPng: ByteArray): ByteArray? =
 ```
 
 `PixelImage` and `Comparison` hold native memory: close them (`use { }`). The JVM jar carries the
-native libraries for macOS arm64, Linux arm64 and Linux x86_64. See [docs/kotlin.md](docs/kotlin.md)
+native libraries for macOS arm64, Linux arm64, Linux x86_64 and Windows x86_64. See [docs/kotlin.md](docs/kotlin.md)
 for the API, memory rules and errors, and [docs/platforms.md](docs/platforms.md) for what is tested
 where.
 
@@ -215,7 +215,8 @@ The Kotlin build and the C example are not in CI yet; run them locally as above.
 
 ## Status
 
-Version 0.1.2.
+Version 0.2.0. The 0.2.0 GitHub Release asset is not published; SwiftPM consumers of this branch
+need `PIXELDIFF_LOCAL_CORE=1` until it is.
 
 ## Documentation
 
@@ -227,6 +228,7 @@ Version 0.1.2.
 - [docs/troubleshooting.md](docs/troubleshooting.md): error diagnostics and limitations
 - [docs/releasing.md](docs/releasing.md): release asset, checksum, tagging
 - [docs/algorithm.md](docs/algorithm.md): pixel comparison, clustering and classification
+- [docs/integration.md](docs/integration.md): how #8, #9 and #10 were combined, and the test results
 - [docs/agent-report.md](docs/agent-report.md): agent report fields
   ([JSON Schema](docs/agent-report.schema.json))
 

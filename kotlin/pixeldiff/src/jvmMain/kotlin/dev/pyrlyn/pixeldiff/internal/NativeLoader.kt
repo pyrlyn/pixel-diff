@@ -20,7 +20,7 @@ internal object NativeLoader {
     const val LIBRARY_PATH_PROPERTY: String = "pixeldiff.library.path"
 
     /** Platforms whose libraries are packed into the jar (see build.gradle.kts, jvmTriples). */
-    val SUPPORTED: List<String> = listOf("macos-aarch64", "linux-x86_64", "linux-aarch64")
+    val SUPPORTED: List<String> = listOf("macos-aarch64", "linux-x86_64", "linux-aarch64", "windows-x86_64")
 
     private val outcome: Result<Unit> by lazy { runCatching { load() } }
 

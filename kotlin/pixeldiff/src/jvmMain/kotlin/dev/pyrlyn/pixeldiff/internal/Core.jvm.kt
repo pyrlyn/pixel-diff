@@ -63,6 +63,11 @@ internal actual object Core {
 
     actual fun imageFree(image: Long) = Jni.imageFree(image)
 
+    actual fun imageRectFits(image: Long, x: Int, y: Int, width: Int, height: Int): Boolean {
+        NativeLoader.ensureLoaded()
+        return Jni.imageRectFits(image, x, y, width, height)
+    }
+
     actual fun compare(expected: Long, actual: Long, options: CompareOptions): Long {
         val rects = IntArray(options.ignoreRegions.size * CHANNELS)
         options.ignoreRegions.forEachIndexed { i, r ->
@@ -71,21 +76,32 @@ internal actual object Core {
             rects[i * CHANNELS + 2] = r.width
             rects[i * CHANNELS + 3] = r.height
         }
+        val minimum = options.minimumSSIM
         return handleOut {
-            Jni.compare(
-                expected,
-                actual,
-                options.threshold,
-                options.ignoreAntialiasing,
-                options.maxDiffPixels ?: UNSET,
-                options.maxDiffRatio ?: UNSET.toDouble(),
-                options.mergeDistance,
-                options.maxRegions,
-                rects,
-                it,
-            )
+            if (minimum == null) {
+                Jni.compare(
+                    expected, actual, options.threshold, options.ignoreAntialiasing,
+                    options.maxDiffPixels ?: UNSET, options.maxDiffRatio ?: UNSET.toDouble(),
+                    options.mergeDistance, options.maxRegions, rects, it,
+                )
+            } else {
+                Jni.compareWithSsim(
+                    expected, actual, options.threshold, options.ignoreAntialiasing,
+                    options.maxDiffPixels ?: UNSET, options.maxDiffRatio ?: UNSET.toDouble(),
+                    options.mergeDistance, options.maxRegions, rects, minimum, it,
+                )
+            }
         }
     }
+
+    actual fun resultSimilarity(result: Long): RawSimilarity? {
+        val longs = LongArray(2)
+        val doubles = DoubleArray(1)
+        checkStatus(Jni.resultSsim(result, longs, doubles))
+        return if (longs[0] == 0L) null else RawSimilarity(doubles[0], longs[1])
+    }
+
+    actual fun resultHeatmapPng(result: Long): ByteArray = bytesOut { Jni.resultHeatmapPng(result, it) }
 
     actual fun resultSummary(result: Long): RawSummary {
         val l = LongArray(Jni.SUMMARY_LONGS)

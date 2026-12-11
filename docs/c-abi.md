@@ -43,7 +43,7 @@ renderers cannot overflow.
 ## Functions
 
 ```c
-const char *pd_version(void);                         /* "0.1.2" */
+const char *pd_version(void);                         /* "0.2.0" */
 const char *pd_status_message(pd_status status);
 const char *pd_kind_name(pd_kind kind);               /* "colorChange", ... (JSON names) */
 void        pd_options_init(pd_options *options);     /* defaults, see below */
@@ -58,6 +58,10 @@ pd_status   pd_image_encode_png(const pd_image *image, pd_png_compression compre
 void        pd_image_free(pd_image *image);
 
 pd_status   pd_compare(const pd_image *expected, const pd_image *actual, const pd_options *options, pd_result **out);
+pd_status   pd_compare_with_ssim(const pd_image *expected, const pd_image *actual, const pd_options *options, double minimum_ssim, pd_result **out);
+pd_status   pd_result_ssim(const pd_result *result, pd_similarity *out);
+bool        pd_image_rect_fits(const pd_image *image, pd_rect rect);
+pd_status   pd_result_heatmap_png(const pd_result *result, pd_buffer *out);
 void        pd_result_summary(const pd_result *result, pd_summary *out);
 pd_status   pd_result_region(const pd_result *result, size_t index, pd_region *out);
 pd_status   pd_result_region_description(const pd_result *result, size_t index, pd_buffer *out);
@@ -103,7 +107,7 @@ zig build run -- expected.png actual.png diff.png
 Expected output on the sample pair (exit code 1, images differ):
 
 ```
-0.1.2 FAIL: 2736 px, 2 region(s)
+0.2.0 FAIL: 2736 px, 2 region(s)
   #1 colorChange Color changed from #3366FF to #FF2D55 (deltaE 118.5) in a 80x30 px region at (20, 20).
   #2 shift Content moved by (4, 2) px within a 44x26 px region at (120, 90).
 ```

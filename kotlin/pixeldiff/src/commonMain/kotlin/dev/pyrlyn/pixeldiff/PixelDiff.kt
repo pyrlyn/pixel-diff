@@ -21,7 +21,7 @@ import dev.pyrlyn.pixeldiff.internal.Core
  * The same function runs as a test on every target (commonTest DocExampleTest.kt).
  */
 public object PixelDiff {
-    /** Version of the native core, for example `0.1.2`. */
+    /** Version of the native core, for example `0.2.0`. */
     public val version: String get() = Core.version()
 
     /**
@@ -35,7 +35,9 @@ public object PixelDiff {
      */
     public fun compare(expected: PixelImage, actual: PixelImage, options: CompareOptions = CompareOptions()): Comparison {
         validate(options)
-        return expected.borrow { e -> actual.borrow { a -> Comparison(Core.compare(e, a, options)) } }
+        return expected.borrow { e ->
+            actual.borrow { a -> Comparison(Core.compare(e, a, options), includeSimilarity = options.minimumSSIM != null) }
+        }
     }
 
     /**

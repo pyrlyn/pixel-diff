@@ -22,6 +22,11 @@ public data class CompareOptions(
     public val maxRegions: Int = DEFAULT_MAX_REGIONS,
     /** Rectangles that are never compared (clocks, cursors, ...). Width and height must be `>= 0`. */
     public val ignoreRegions: List<PixelRect> = emptyList(),
+    /**
+     * Additional structural-similarity gate in `0..1`. `null` keeps the previous comparison:
+     * [PixelDiff.compare] calls `pd_compare` and does not apply this gate.
+     */
+    public val minimumSSIM: Double? = null,
 ) {
     public companion object {
         public const val DEFAULT_THRESHOLD: Double = 0.1
@@ -35,6 +40,7 @@ internal fun validate(options: CompareOptions) {
     fun fail(reason: String): Nothing = throw InvalidOptionsException(reason)
     // `in 0.0..1.0` is false for NaN, so NaN is rejected too.
     if (options.threshold !in 0.0..1.0) fail("threshold must be in [0, 1]")
+    options.minimumSSIM?.let { if (it !in 0.0..1.0) fail("minimumSSIM must be in [0, 1]") }
     options.maxDiffRatio?.let { if (it !in 0.0..1.0) fail("maxDiffRatio must be in [0, 1]") }
     options.maxDiffPixels?.let { if (it < 0) fail("maxDiffPixels must be >= 0") }
     // Kotlin Int is narrower than the core's uint32, so only the sign needs checking.
