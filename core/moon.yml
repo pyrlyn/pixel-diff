@@ -15,7 +15,7 @@ fileGroups:
     - '/mise.toml'
 
 tasks:
-  # Universal macOS static library packaged as core/zig-out/CPixelDiff.xcframework. Package.swift uses
+  # macOS arm64 static library packaged as core/zig-out/CPixelDiff.xcframework. Package.swift uses
   # it when PIXELDIFF_LOCAL_CORE=1 (the swift tasks set it); consumers get it from the GitHub Release.
   build:
     command: 'scripts/build-xcframework.sh'

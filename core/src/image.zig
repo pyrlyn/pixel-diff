@@ -9,6 +9,10 @@ pub const green: usize = 1;
 pub const blue: usize = 2;
 pub const alpha: usize = 3;
 pub const opaque_alpha: u8 = 255;
+/// Largest image, comparison canvas or rendered composite the core creates (16k x 16k, 1 GiB
+/// of RGBA). Every size computation downstream (u32 pixel indices, composite widths, Kotlin and
+/// Java byte arrays) relies on staying below it.
+pub const max_pixels: usize = 16384 * 16384;
 pub const max_channel: u8 = 255;
 
 /// A pixel as four 8-bit channels.
@@ -117,7 +121,8 @@ pub const Image = struct {
 fn byteLength(width: u32, height: u32) !usize {
     if (width == 0 or height == 0) return error.EmptyImage;
     const count = std.math.mul(usize, width, height) catch return error.ImageTooLarge;
-    return std.math.mul(usize, count, channels) catch return error.ImageTooLarge;
+    if (count > max_pixels) return error.ImageTooLarge;
+    return count * channels;
 }
 
 test "pack and unpack round-trip" {

@@ -25,6 +25,11 @@ struct PixelDiffCommand {
         case let .summary(directory):
             do {
                 let root = URL(fileURLWithPath: directory)
+                var isDirectory: ObjCBool = false
+                guard FileManager.default.fileExists(atPath: root.path, isDirectory: &isDirectory), isDirectory.boolValue else {
+                    printError("pixeldiff: \(directory) is not a directory")
+                    return .inputError
+                }
                 guard let summary = try AgentSummary.write(root: root) else {
                     print("No agent reports found in \(directory)")
                     return .pass

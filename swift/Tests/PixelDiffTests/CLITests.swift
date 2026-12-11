@@ -137,4 +137,24 @@ final class CLIProcessTests: XCTestCase {
         XCTAssertEqual(summary.code, CLIExitCode.fail.rawValue, summary.output)
         XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent("agent-summary.json").path))
     }
+
+    func testSummaryOfAMissingDirectoryIsAnInputError() throws {
+        let s = try samples()
+        XCTAssertEqual(try run(["summary", "/nonexistent/pixeldiff-runs"]).code, CLIExitCode.inputError.rawValue)
+        XCTAssertEqual(try run(["summary", s.expected]).code, CLIExitCode.inputError.rawValue)
+    }
+
+    /// `--out .` in a project must not replace a user's result.json or crops/.
+    func testCompareRefusesADirectoryWithUserFiles() throws {
+        let s = try samples()
+        let project = s.dir.appendingPathComponent("project")
+        try FileManager.default.createDirectory(at: project.appendingPathComponent("crops"), withIntermediateDirectories: true)
+        try Data("mine".utf8).write(to: project.appendingPathComponent("result.json"))
+        try Data("keep".utf8).write(to: project.appendingPathComponent("crops/keep.txt"))
+        try Data("x".utf8).write(to: project.appendingPathComponent("Package.swift"))
+        let refused = try run(["compare", s.expected, s.actual, "--out", project.path])
+        XCTAssertEqual(refused.code, CLIExitCode.inputError.rawValue, refused.output)
+        XCTAssertEqual(try String(contentsOf: project.appendingPathComponent("result.json"), encoding: .utf8), "mine")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: project.appendingPathComponent("crops/keep.txt").path))
+    }
 }
