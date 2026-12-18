@@ -23,7 +23,7 @@ const palette_entry_size = 3;
 const max_palette_entries = 256;
 const filter_type_size = 1;
 /// Refuse images whose decoded RGBA buffer would exceed this many pixels (16k x 16k).
-pub const max_pixels: usize = 16384 * 16384;
+pub const max_pixels: usize = img.max_pixels;
 
 const ColorType = enum(u8) {
     grayscale = 0,
@@ -202,6 +202,8 @@ pub fn decode(gpa: Allocator, data: []const u8) DecodeError!Image {
     return out;
 }
 
+/// Bit depths the PNG specification allows for each color type (table 11.1); anything else is
+/// rejected before row sizes are computed from it.
 fn validateDepth(h: Header) DecodeError!void {
     const ok = switch (h.color_type) {
         .grayscale => h.bit_depth == 1 or h.bit_depth == 2 or h.bit_depth == 4 or h.bit_depth == eight_bit or h.bit_depth == sixteen_bit,

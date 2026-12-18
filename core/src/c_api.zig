@@ -90,7 +90,8 @@ fn give(out: *Buffer, bytes: []u8) c_int {
 
 fn errorStatus(err: anyerror) c_int {
     return status(switch (err) {
-        error.OutOfMemory => .out_of_memory,
+        // Writer.Allocating reports a failed allocation as WriteFailed.
+        error.OutOfMemory, error.WriteFailed => .out_of_memory,
         error.InvalidOptions => .invalid_options,
         error.UnsupportedFormat => .unsupported,
         error.InvalidPixelBuffer, error.EmptyImage, error.ImageTooLarge => .invalid_argument,
@@ -361,4 +362,11 @@ test "pd_image_encode_png validates the compression argument" {
         try t.expectEqual(@as(c_int, 0), pd_image_encode_png(handle, @backingInt(c), &buf));
         pd_buffer_free(&buf);
     }
+}
+
+test "allocation failures inside writers are reported as out of memory" {
+    const t = std.testing;
+    try t.expectEqual(status(.out_of_memory), errorStatus(error.WriteFailed));
+    try t.expectEqual(status(.out_of_memory), errorStatus(error.OutOfMemory));
+    try t.expectEqual(status(.invalid_argument), errorStatus(error.ImageTooLarge));
 }

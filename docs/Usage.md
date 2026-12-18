@@ -17,7 +17,7 @@ Requires macOS 14 or later. Add the package and pick the products you need:
 ```swift
 // Package.swift
 dependencies: [
-    .package(url: "https://github.com/pyrlyn/pixel-diff", from: "0.1.1"),
+    .package(url: "https://github.com/pyrlyn/pixel-diff", from: "0.1.2"),
 ],
 targets: [
     .testTarget(
@@ -205,4 +205,11 @@ include [pixeldiff.h](../core/include/pixeldiff.h). The conventions:
 A typical sequence is `pd_image_decode_png` (or `pd_image_from_rgba`) for both images,
 `pd_options_init`, `pd_compare`, then `pd_result_summary` and `pd_result_region` to read the
 result and `pd_result_render_png`, `pd_result_render_html`, `pd_result_json` or
-`pd_result_crop_png` to produce artifacts.
+`pd_result_crop_png` to produce artifacts. The full contract (ownership, status codes, size
+limits, thread safety) is in [[c-abi]], and [examples/c/compare.c](../examples/c/compare.c) is a
+complete program checked by `zig build test`.
+
+## Kotlin
+
+The Kotlin Multiplatform library exposes the same core to the JVM and Kotlin/Native; usage, memory
+rules and errors are in [[kotlin]].

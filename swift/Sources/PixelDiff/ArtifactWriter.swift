@@ -61,7 +61,9 @@ public enum ArtifactWriter {
     public static let maxCroppedRegions = 16
 
     /// Writes artifacts for a finished comparison into `directory` (created if needed).
-    /// Only files owned by pixel-diff are replaced; other files in the directory are kept.
+    /// `directory` must be new, empty or an earlier pixel-diff artifact directory; anything else
+    /// throws, because the artifact names (`result.json`, `crops/`, ...) could replace user files.
+    /// In an artifact directory, files pixel-diff does not write are kept.
     @discardableResult
     public static func write(
         comparison: Comparison,
@@ -201,20 +203,60 @@ public enum ArtifactWriter {
         return paths
     }
 
-    /// Removes artifacts of an earlier run for the same comparison (only pixel-diff's own files).
+    /// Removes artifacts of an earlier run for the same comparison. Does nothing unless
+    /// `directory` is a pixel-diff artifact directory (see `isArtifactDirectory`), and even then
+    /// removes only pixel-diff's own file names and region crops.
     public static func clean(_ directory: URL) {
+        guard isArtifactDirectory(directory) else { return }
         let fm = FileManager.default
-        let names = [FileName.expected, FileName.actual, FileName.diffPNG, FileName.diffHTML, FileName.report,
-                     FileName.reportMarkdown, FileName.coreResult, FileName.crops]
-        for name in names { try? fm.removeItem(at: directory.appendingPathComponent(name)) }
-        if let contents = try? fm.contentsOfDirectory(atPath: directory.path), contents.isEmpty {
-            try? fm.removeItem(at: directory)
+        for name in ownedNames where name != FileName.crops {
+            try? fm.removeItem(at: directory.appendingPathComponent(name))
+        }
+        let crops = directory.appendingPathComponent(FileName.crops)
+        for name in (try? fm.contentsOfDirectory(atPath: crops.path)) ?? [] where isCropName(name) {
+            try? fm.removeItem(at: crops.appendingPathComponent(name))
+        }
+        for dir in [crops, directory] {
+            if let contents = try? fm.contentsOfDirectory(atPath: dir.path), contents.isEmpty {
+                try? fm.removeItem(at: dir)
+            }
         }
     }
 
+    /// Whether `directory` holds pixel-diff artifacts and nothing a user could lose to `clean`:
+    /// its `agent-report.json` was written by pixel-diff, or every entry has a pixel-diff name
+    /// (a run interrupted before the report). A missing or empty directory counts too.
+    public static func isArtifactDirectory(_ directory: URL) -> Bool {
+        let fm = FileManager.default
+        guard let entries = try? fm.contentsOfDirectory(atPath: directory.path) else {
+            return !fm.fileExists(atPath: directory.path)
+        }
+        if let data = try? Data(contentsOf: directory.appendingPathComponent(FileName.report)),
+           let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let tool = object["tool"] as? [String: Any], tool["name"] as? String == toolName {
+            return true
+        }
+        return entries.allSatisfy { ownedNames.contains($0) || ignorableNames.contains($0) }
+    }
+
     static let toolName = "pixel-diff"
+    static let ownedNames = [FileName.expected, FileName.actual, FileName.diffPNG, FileName.diffHTML, FileName.report,
+                             FileName.reportMarkdown, FileName.coreResult, FileName.crops]
+    static let ignorableNames = [".DS_Store"]
+
+    /// `region-<id>-<expected|actual|diff>.png`, the names `write` gives crops.
+    static func isCropName(_ name: String) -> Bool {
+        let parts = name.split(separator: "-")
+        guard parts.count == 3, parts[0] == "region", UInt32(parts[1]) != nil else { return false }
+        return ["expected.png", "actual.png", "diff.png"].contains(String(parts[2]))
+    }
 
     private static func prepare(_ directory: URL) throws {
+        guard isArtifactDirectory(directory) else {
+            throw PixelDiffError.invalidOptions(
+                "\(directory.path) is not empty and holds no pixel-diff artifacts; write artifacts to a new or empty directory"
+            )
+        }
         clean(directory)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
@@ -248,9 +290,10 @@ public enum ArtifactWriter {
         return actions
     }
 
-    /// Quotes a string for POSIX shells when needed.
+    /// Quotes a string for POSIX shells (and zsh) when needed.
     public static func shellQuote(_ text: String) -> String {
-        let safe = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "/._-=+:,@%^"))
+        // No '=' or '^': zsh expands a leading '=' to a command path and '^' with extendedglob.
+        let safe = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "/._-+:,@%"))
         if !text.isEmpty, text.unicodeScalars.allSatisfy(safe.contains) { return text }
         return "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }

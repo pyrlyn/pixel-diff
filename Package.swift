@@ -3,7 +3,7 @@
 //
 // pixel-diff: screenshot comparison for macOS tests.
 //
-// The comparison core is written in Zig (core/) and reaches Swift as a prebuilt universal static
+// The comparison core is written in Zig (core/) and reaches Swift as a prebuilt arm64 static
 // library packaged as CPixelDiff.xcframework. Consumers download it from the GitHub Release of the
 // version they depend on (immutable per tag, verified by `checksum`), so they do not need Zig.
 //
@@ -14,10 +14,10 @@ import Foundation
 import PackageDescription
 
 /// Version of the release that carries the prebuilt core. Bump it whenever core/ changes.
-let coreVersion = "0.1.1"
+let coreVersion = "0.1.2"
 /// `swift package compute-checksum` of CPixelDiff.xcframework.zip; refreshed by
 /// `moon run core:release-update` (scripts/package-release.py --update-manifest).
-let coreChecksum = "220160a8752f2a53414ad274164ea1444f859d94620f845867f3751943d124db"
+let coreChecksum = "5fc3553f7247720ef5dc7c775582462ba89560008d337d3bef0f85d8d5d5b643"
 
 let useLocalCore = ProcessInfo.processInfo.environment["PIXELDIFF_LOCAL_CORE"] == "1"
 
@@ -58,7 +58,7 @@ let package = Package(
             name: "PixelDiffTests",
             dependencies: ["PixelDiff", "PixelDiffXCTest"],
             path: "swift/Tests/PixelDiffTests",
-            exclude: ["__Snapshots__", "Golden"]
+            exclude: ["__Snapshots__"]
         ),
     ]
 )

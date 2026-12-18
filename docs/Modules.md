@@ -58,7 +58,7 @@ the root build files, the core build files, `core/src`, `core/include` and `READ
 
 ## CPixelDiff (binary target)
 
-The core reaches Swift as `CPixelDiff.xcframework`: a universal (arm64 and x86_64) static library
+The core reaches Swift as `CPixelDiff.xcframework`: an arm64 static library (Apple silicon only)
 with `pixeldiff.h` and a module map. [Package.swift](../Package.swift) takes it from the GitHub
 Release of `coreVersion` (URL plus checksum) or, when `PIXELDIFF_LOCAL_CORE=1`, from
 `core/zig-out/CPixelDiff.xcframework` built by
@@ -106,16 +106,46 @@ and flags are in [[Usage#Command-line tool]].
 ## PixelDiffTests
 
 Path: [swift/Tests/PixelDiffTests](../swift/Tests/PixelDiffTests). Depends on `PixelDiff` and
-`PixelDiffXCTest`. `Golden/` holds byte-exact expected outputs and `__Snapshots__/` the baselines
-of `ExampleSnapshotTests`; both folders are excluded from the test target's sources.
+`PixelDiffXCTest`. `__Snapshots__/` holds the baselines of `ExampleSnapshotTests` and is excluded
+from the test target's sources. The byte-exact golden outputs live in the shared
+[fixtures/](../fixtures) folder (see [[#Shared fixtures]]); `RegressionTests.swift` covers the
+defects fixed in the audit.
 `SchemaCheck.swift` is a small JSON Schema checker used to validate reports against
 [agent-report.schema.json](agent-report.schema.json). See [[Build#Tests]].
+
+## Kotlin library
+
+Path: [kotlin/](../kotlin), a standalone Gradle build with one module, `pixeldiff`. Full guide:
+[[kotlin]].
+
+| Path | Contents |
+|------|----------|
+| `pixeldiff/src/commonMain` | The public API: `PixelImage`, `PixelDiff`, `Comparison`, `CompareOptions`, result and value types, `DiffOutputFormat`, the sealed `PixelDiffException`; `internal/Core.kt` (`expect object Core`, one function per C ABI call) and `internal/NativeRef.kt` (handle lifetime) |
+| `pixeldiff/src/nativeMain` | `Core.native.kt`: the C ABI through cinterop (`src/nativeInterop/cinterop/pixeldiff.def`) |
+| `pixeldiff/src/jvmMain` | `Jni.kt` (external functions), `NativeLoader.kt` (extracts and loads the JNI library, checks its ABI), `Core.jvm.kt` |
+| `pixeldiff/src/*Test` | Common tests run on every target, JVM-only loader, concurrency and docs tests |
+| `native/build.zig` | `zig build static` (archive for cinterop) and `zig build jni` (JNI library) per target |
+| `native/pixeldiff_jni.c` | The JNI shim: converts arrays and handles, no logic of its own |
+| `gradle/verification-metadata.xml` | SHA-256 of every Gradle download |
+
+## C example
+
+[examples/c/compare.c](../examples/c/compare.c) compares two PNG files through the C ABI, prints
+the regions and writes the diff image; [examples/c/build.zig](../examples/c/build.zig) links it
+with the core and `zig build test` checks it against the shared fixtures. See [[c-abi]].
+
+## Shared fixtures
+
+[fixtures/sample](../fixtures/sample) holds the sample pair and
+[fixtures/golden](../fixtures/golden) the expected `sample-diff.png` and `sample-result.json`. The
+Swift tests, the Kotlin tests on every target and the C example must reproduce them byte for byte.
 
 ## Scripts
 
 | File | Purpose |
 |------|---------|
-| [scripts/build-xcframework.sh](../scripts/build-xcframework.sh) | Builds the core for `aarch64-macos.14.0` and `x86_64-macos.14.0`, merges with `lipo`, creates the XCFramework |
+| [scripts/build-xcframework.sh](../scripts/build-xcframework.sh) | Builds the core for `aarch64-macos.14.0` and creates the XCFramework |
+| [scripts/kotlin-linux-test.sh](../scripts/kotlin-linux-test.sh) | Runs the Kotlin/Native and JVM tests in Linux containers (arm64, or amd64 through Rosetta); see [[platforms]] |
 | [scripts/package-release.py](../scripts/package-release.py) | Zips the XCFramework reproducibly, prints the checksum; `--update-manifest` and `--verify` modes |
 | [scripts/check-release-stamp.sh](../scripts/check-release-stamp.sh) | Compares a hash of the pinned Zig version and the core sources with [release/CPixelDiff.sources.sha256](../release/CPixelDiff.sources.sha256) |
 | [scripts/make-sample-images.py](../scripts/make-sample-images.py) | Writes a sample `expected.png` and `actual.png` pair |

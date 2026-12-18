@@ -21,6 +21,11 @@ repository, and a mismatch produces a diff image and a structured report.
   products: the `PixelDiff` library, the `PixelDiffXCTest` library (`assertSnapshot`) and the
   `pixeldiff` command-line tool. It uses only Apple frameworks and links the core as the
   prebuilt `CPixelDiff` XCFramework.
+- A **Kotlin Multiplatform library** in [kotlin/](../kotlin) with one API for the JVM (through a
+  thin JNI shim) and Kotlin/Native (through cinterop) on the same core: see [[kotlin]].
+
+All three produce byte-identical results for the same input; the shared [fixtures/](../fixtures)
+check that.
 
 See [[architecture]] for how the parts fit together and [[Modules]] for a per-file map.
 
@@ -43,20 +48,25 @@ Every region is classified as one of `colorChange`, `contentAdded`, `contentRemo
 - Swift developers who test `NSView`, SwiftUI views, `NSImage` or `CGImage` output with XCTest:
   see [[snapshot-testing]].
 - Scripts and CI jobs that compare two PNG files: see [[Usage#Command-line tool]].
-- Zig and C code that needs the comparison core directly: see [[Usage#Zig module]] and
-  [[Usage#C API]].
+- Kotlin and Java code on the JVM, macOS arm64 or Linux: see [[kotlin]].
+- Zig and C code that needs the comparison core directly: see [[Usage#Zig module]],
+  [[Usage#C API]] and [[c-abi]].
 - Coding agents and other tools that act on a failed comparison without looking at images: see
   [[agent-report]].
 
 ## Current state
 
-The version is 0.1.1 in the Zig manifests, the core (`pd_version`) and `coreVersion` in
-`Package.swift`. Everything described in this vault is implemented and covered by the Zig and
-Swift test suites (see [[Build#Tests]]).
+The version is 0.1.2 in the Zig manifests, the core (`pd_version`), `coreVersion` in
+`Package.swift` and `pixeldiff.version` in `kotlin/gradle.properties`. Everything described in this
+vault is implemented and covered by the Zig, Swift, Kotlin and C test suites (see [[Build#Tests]]
+and [[platforms]]).
 
 > [!note] Platform support
-> The Swift package and the prebuilt core target macOS (arm64 and x86_64). The Zig core itself is
-> portable, but the repository packages it only for macOS. Other limits (8-bit sRGB only,
-> OS-dependent rendering, heuristic classification) are listed in [[snapshot-testing#Limitations]].
+> The Swift package targets macOS 14+ on Apple silicon; Intel Macs are not supported. The Kotlin
+> library ships for the JVM (macOS arm64, Linux arm64 and x86_64) and Kotlin/Native (`macosArm64`,
+> `linuxArm64`, `linuxX64`); the table is in [[platforms]]. Other limits (8-bit sRGB only,
+> OS-dependent rendering, heuristic classification) are listed in [[troubleshooting#Limitations]]
+> and [[snapshot-testing#Limitations]].
 
-The repository has no third-party dependencies and does not depend on other pyrlyn repositories.
+The repository has no third-party runtime dependencies and does not depend on other pyrlyn
+repositories.

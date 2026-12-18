@@ -1,0 +1,9 @@
+# Kotlin/Native bindings for the pixel-diff C ABI. libpixeldiff.a is built per target by
+# kotlin/native/build.zig and embedded in the klib, so consumers need neither Zig nor the archive.
+package = dev.pyrlyn.pixeldiff.cinterop
+headers = pixeldiff.h
+headerFilter = pixeldiff.h
+staticLibraries = libpixeldiff.a
+# Integer constants rather than Kotlin enums: the Kotlin side maps values itself and must not fail
+# on a value a newer core adds.
+nonStrictEnums = pd_status pd_kind pd_reason pd_output_format pd_png_compression pd_crop_source

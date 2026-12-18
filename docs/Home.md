@@ -9,13 +9,17 @@ aliases:
 
 # pixel-diff documentation
 
-Screenshot comparison for visual regression tests: a Zig core with a C ABI and a Swift package
-for macOS (library, XCTest helper, `pixeldiff` CLI). This note is the map of the vault.
+Screenshot comparison for visual regression tests: a Zig core with a C ABI, a Swift package for
+macOS (library, XCTest helper, `pixeldiff` CLI) and a Kotlin Multiplatform library (JVM and
+Kotlin/Native). This note is the map of the vault.
 
 ## Start here
 
 - [[Overview]]: what the project is, what it ships today, its limits.
 - [[Usage]]: the Swift package, the `pixeldiff` CLI, the Zig module and the C API.
+- [[kotlin|Kotlin Multiplatform]]: the Kotlin API, memory ownership, native loading, building and
+  publishing.
+- [[platforms|Platforms]]: what runs where and how each platform was tested.
 - [[snapshot-testing|Snapshot testing]]: `assertSnapshot`, baselines, artifacts, environment
   variables, limitations.
 
@@ -28,6 +32,9 @@ for macOS (library, XCTest helper, `pixeldiff` CLI). This note is the map of the
 
 ## Reference
 
+- [[c-abi|C ABI]]: ownership, status codes, size limits, thread safety and stability of
+  `pixeldiff.h`, with a checked example in [examples/c](../examples/c/compare.c).
+- [[troubleshooting|Troubleshooting]]: error diagnostics and limitations of every layer.
 - [[agent-report|Agent report]]: fields of `agent-report.json` and the run summary.
 - [agent-report.schema.json](agent-report.schema.json): JSON Schema of the agent report.
 - [core/include/pixeldiff.h](../core/include/pixeldiff.h): the C API contract.

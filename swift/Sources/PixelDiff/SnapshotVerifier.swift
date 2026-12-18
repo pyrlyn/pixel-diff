@@ -68,12 +68,14 @@ public enum SnapshotVerifier {
         )
     }
 
-    /// Keeps letters, digits, '.', '_' and '-'; everything else becomes '-'.
+    /// Keeps letters, digits, '.', '_' and '-'; everything else becomes '-'. A name made only of
+    /// dots ('.', '..') becomes dashes, so it can never point at the directory or its parent.
     public static func sanitize(_ text: String) -> String {
         let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "._-"))
         let mapped = text.unicodeScalars.map { allowed.contains($0) && $0.isASCII ? Character($0) : "-" }
         let result = String(mapped)
-        return result.isEmpty ? "snapshot" : result
+        if result.isEmpty { return "snapshot" }
+        return result.allSatisfy { $0 == "." } ? String(repeating: "-", count: result.count) : result
     }
 
     /// Walks up from `file` to the first directory containing Package.swift.

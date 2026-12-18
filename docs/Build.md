@@ -17,8 +17,10 @@ tags:
 | Swift | tools version 6.0, macOS 14 deployment target | [Package.swift](../Package.swift) |
 | Xcode | 27.1.0 in CI | [ci/pipeline.cue](../ci/pipeline.cue) |
 
-`mise install` installs Zig, Moon and CUE for this repository only. Swift, `xcodebuild` and `lipo`
-come from Xcode. The helper scripts in [scripts/](../scripts) need `python3` (standard library
+`mise install` installs Zig, Moon and CUE for this repository only. Swift and `xcodebuild` come
+from Xcode. The Kotlin build needs JDK 21 (installed globally, for example
+`mise use -g java@temurin-21`) and uses the Gradle wrapper in `kotlin/`; the full list is in
+[toolchain.md](../toolchain.md). The helper scripts in [scripts/](../scripts) need `python3` (standard library
 only).
 
 ## Moon tasks
@@ -31,7 +33,7 @@ Run tasks through mise, for example `mise exec -- moon run :test`.
 
 | Task | Command it runs | In `moon ci` |
 |------|-----------------|:------------:|
-| `core:build` | `scripts/build-xcframework.sh`: universal static library packaged as `core/zig-out/CPixelDiff.xcframework` | yes |
+| `core:build` | `scripts/build-xcframework.sh`: arm64 static library packaged as `core/zig-out/CPixelDiff.xcframework` | yes |
 | `core:lib` | `zig build -Doptimize=fast`: native static library and header in `core/zig-out` | yes |
 | `core:test` | `zig build test --summary all` | yes |
 | `core:fmt` | `zig fmt --check src bench build.zig build.zig.zon ../build.zig ../build.zig.zon` | yes |
@@ -76,9 +78,14 @@ PIXELDIFF_LOCAL_CORE=1 xcodebuild test -scheme PixelDiff-Package -destination pl
   ABI module.
 - **Swift** (`swift:test`): [swift/Tests/PixelDiffTests](../swift/Tests/PixelDiffTests) covers the
   comparison wrapper, artifact writing, the agent report checked against
-  [agent-report.schema.json](agent-report.schema.json), byte-exact golden files in `Golden/`, the
+  [agent-report.schema.json](agent-report.schema.json), byte-exact golden files in `fixtures/`, the
   CLI parser and the CLI process (exit codes, format flag, summary), the baseline logic of
   `SnapshotVerifier` and the example snapshot tests with baselines in `__Snapshots__/`.
+- **Kotlin** (not a Moon task): `cd kotlin && mise exec -- ./gradlew jvmTest macosArm64Test` on
+  macOS, and `scripts/kotlin-linux-test.sh arm64|amd64` for Linux in Colima. The same common tests
+  run on every target, including the golden fixtures; see [[kotlin#Building and publishing]] and
+  [[platforms]].
+- **C example**: `cd examples/c && mise exec -- zig build test`.
 
 ## Benchmarks
 
@@ -105,4 +112,5 @@ CircleCI runs [.circleci/config.yml](../.circleci/config.yml), which is generate
 > Edit `ci/pipeline.cue` and run `mise exec -- ci/generate.sh`. `ci/check.sh` verifies the result
 > without modifying the checkout.
 
-There are no GitHub Actions workflows in this repository.
+There are no GitHub Actions workflows in this repository. The Kotlin build, the Linux container
+tests and the C example are not part of CI yet; run them locally (see [[#Tests]]).
