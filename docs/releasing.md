@@ -1,3 +1,10 @@
+---
+title: Releasing
+tags:
+  - pixel-diff
+  - guide
+---
+
 # Releasing
 
 The Zig core reaches Swift consumers as `CPixelDiff.xcframework.zip`, a GitHub Release asset.

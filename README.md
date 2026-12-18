@@ -157,6 +157,7 @@ Version 0.1.1.
 
 ## Documentation
 
+- [docs/Home.md](docs/Home.md): index of all notes (the repository is an Obsidian vault)
 - [docs/snapshot-testing.md](docs/snapshot-testing.md): how it works, enable, disable, test, limitations
 - [docs/architecture.md](docs/architecture.md): components, C ABI, packaging
 - [docs/releasing.md](docs/releasing.md): release asset, checksum, tagging
