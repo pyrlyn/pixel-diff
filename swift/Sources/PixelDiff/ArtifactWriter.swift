@@ -51,6 +51,7 @@ public enum ArtifactWriter {
         public static let actual = "actual.png"
         public static let diffPNG = "diff.png"
         public static let diffHTML = "diff.html"
+        public static let heatmap = "heatmap.png"
         public static let report = "agent-report.json"
         public static let reportMarkdown = "agent-report.md"
         public static let coreResult = "result.json"
@@ -96,6 +97,9 @@ public enum ArtifactWriter {
             try comparison.diffHTML(title: title).write(to: url, options: .atomic)
             paths.diffHTML = url
         }
+        if options.minimumSSIM != nil {
+            try comparison.heatmapPNG().write(to: directory.appendingPathComponent(FileName.heatmap), options: .atomic)
+        }
         try comparison.coreJSON(title: title).write(to: paths.coreResult!, options: .atomic)
 
         let result = comparison.result
@@ -130,7 +134,8 @@ public enum ArtifactWriter {
                 diffHTML: paths.diffHTML == nil ? nil : FileName.diffHTML,
                 report: FileName.report,
                 reportMarkdown: FileName.reportMarkdown,
-                coreResult: FileName.coreResult
+                coreResult: FileName.coreResult,
+                heatmap: options.minimumSSIM == nil ? nil : FileName.heatmap
             ),
             environment: AgentReport.environment(appearance: context.appearance, scale: context.scale, processEnvironment: environment),
             options: optionsInfo(options, format: format),
@@ -143,7 +148,9 @@ public enum ArtifactWriter {
                 regionCount: result.regions.count,
                 omittedRegions: result.omittedRegions,
                 expectedSize: result.expectedSize,
-                actualSize: result.actualSize
+                actualSize: result.actualSize,
+                ssim: result.structuralSimilarity?.score,
+                ssimSamples: result.structuralSimilarity?.samples
             ),
             regions: regions,
             actions: actions(context: context, paths: paths, directory: directory),
@@ -205,7 +212,7 @@ public enum ArtifactWriter {
     public static func clean(_ directory: URL) {
         let fm = FileManager.default
         let names = [FileName.expected, FileName.actual, FileName.diffPNG, FileName.diffHTML, FileName.report,
-                     FileName.reportMarkdown, FileName.coreResult, FileName.crops]
+                     FileName.reportMarkdown, FileName.coreResult, FileName.crops, FileName.heatmap]
         for name in names { try? fm.removeItem(at: directory.appendingPathComponent(name)) }
         if let contents = try? fm.contentsOfDirectory(atPath: directory.path), contents.isEmpty {
             try? fm.removeItem(at: directory)
@@ -225,6 +232,7 @@ public enum ArtifactWriter {
             ignoreAntialiasing: options.ignoreAntialiasing,
             maxDiffPixels: options.maxDiffPixels,
             maxDiffRatio: options.maxDiffRatio.map(AgentReport.round),
+            minimumSSIM: options.minimumSSIM,
             mergeDistance: options.mergeDistance,
             maxRegions: options.maxRegions,
             ignoreRegions: options.ignoreRegions,

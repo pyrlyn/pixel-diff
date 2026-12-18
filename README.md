@@ -98,6 +98,23 @@ Exit codes: `0` pass, `1` images differ, `2` invalid input (missing file, bad PN
 `pixeldiff --help` lists all options (`--threshold`, `--max-diff-pixels`, `--max-diff-ratio`,
 `--ignore x,y,w,h`, `--merge-distance`, `--max-regions`, `--include-aa`, `--always`, `--name`).
 
+## Visual similarity and geometry (opt-in)
+
+The core also provides block SSIM (white-composited sRGB luma; non-overlapping 8×8 windows,
+population moments, sample-weighted mean), and an independent minimum SSIM gate. Use
+`--min-ssim 0.99` in the CLI or `CompareOptions(minimumSSIM: 0.99)` in Swift. Existing YIQ threshold,
+pixel count/ratio, clipping masks and size failure rules still apply: SSIM never overrides a
+pixel or dimension failure. Unequal dimensions or a fully masked comparison do not supply a
+score and cannot pass this optional gate. The score is in [-1, 1]; the gate is in [0, 1].
+
+The heatmap (`Comparison.heatmapPNG()`; `heatmap.png` with the opt-in gate) encodes raw perceptual
+delta at native canvas resolution: black = no delta, yellow/red = increasing delta,
+transparent = masked, magenta = missing. It is diagnostic, not a pass criterion.
+Use the existing repeatable rectangle masks for explicitly reviewed dynamic areas, and
+`PixelImage.contains(_:)` (or `pd_image_rect_fits`/Zig `rectFits`) for strict positive, in-bounds pixel
+rectangles. Existing shift/resize regions help investigate layout, but these image metrics
+cannot discover semantic UI element frames; measure element geometry in the consumer's test.
+
 ## Use from Zig
 
 ```sh

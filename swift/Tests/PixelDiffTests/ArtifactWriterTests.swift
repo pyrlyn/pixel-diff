@@ -84,6 +84,43 @@ final class ArtifactWriterTests: XCTestCase {
         XCTAssertTrue(markdown.contains("dx 4, dy 2"))
     }
 
+    func testVisualMetricsArtifactAndEnglishReport() throws {
+        let (expected, actual) = try Canvas.samplePair()
+        let options = CompareOptions(threshold: 1, minimumSSIM: 1)
+        let comparison = try PixelDiff.compare(expected: expected, actual: actual, options: options)
+        XCTAssertFalse(comparison.result.passed)
+        XCTAssertEqual(comparison.result.reason, .structuralSimilarity)
+        XCTAssertNotNil(comparison.result.structuralSimilarity)
+        XCTAssertTrue(expected.contains(PixelRect(x: 0, y: 0, width: expected.width, height: expected.height)))
+        XCTAssertFalse(expected.contains(PixelRect(x: -1, y: 0, width: expected.width, height: expected.height)))
+        let dir = try temporaryDirectory()
+        let paths = try ArtifactWriter.write(comparison: comparison, expected: expected, actual: actual, options: options, format: .both,
+            context: ComparisonContext(name: "sample", baselinePath: "approved.png"), directory: dir)
+        let data = try Data(contentsOf: paths.report)
+        XCTAssertEqual(try SchemaCheck(url: SchemaCheck.schemaURL()).validate(JSONSerialization.jsonObject(with: data)), [])
+        let report = try JSONDecoder().decode(AgentReport.self, from: data)
+        XCTAssertEqual(report.paths.heatmap, "heatmap.png")
+        XCTAssertEqual(report.options.minimumSSIM, 1)
+        XCTAssertNotNil(report.result.ssim)
+        XCTAssertTrue(exists(dir.appendingPathComponent("heatmap.png")))
+        let heatmap = try PixelImage(pngData: Data(contentsOf: dir.appendingPathComponent("heatmap.png")))
+        XCTAssertEqual(heatmap.width, expected.width)
+        XCTAssertEqual(heatmap.height, expected.height)
+        let markdown = try String(contentsOf: paths.reportMarkdown, encoding: .utf8)
+        XCTAssertTrue(markdown.contains("Structural similarity (SSIM):"))
+        XCTAssertTrue(markdown.contains("required minimum"))
+        XCTAssertTrue(markdown.contains("The structural similarity gate failed"))
+        XCTAssertTrue(markdown.contains("heatmap.png"))
+        let core = try JSONSerialization.jsonObject(with: Data(contentsOf: XCTUnwrap(paths.coreResult))) as? [String: Any]
+        XCTAssertNotNil(core?["ssim"])
+        XCTAssertTrue(CLIParser.usage.contains("Additional structural similarity gate"))
+        let html = try String(contentsOf: XCTUnwrap(paths.diffHTML), encoding: .utf8)
+        XCTAssertTrue(html.contains("<html lang=\"en\">"))
+        for label in ["Side by side", "Onion skin", "Zoom out", "Actual pixels"] { XCTAssertTrue(html.contains(label), label) }
+        ArtifactWriter.clean(dir)
+        XCTAssertFalse(exists(dir.appendingPathComponent("heatmap.png")))
+    }
+
     func testOutputIsDeterministic() throws {
         let dir = try temporaryDirectory()
         let names = ["diff.png", "diff.html", "agent-report.json", "agent-report.md", "result.json"]

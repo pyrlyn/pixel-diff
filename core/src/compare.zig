@@ -67,12 +67,14 @@ pub const Reason = enum(u8) {
     none = 0,
     pixels_differ = 1,
     size_mismatch = 2,
+    structural_similarity = 3,
 
     pub fn name(self: Reason) []const u8 {
         return switch (self) {
             .none => "none",
             .pixels_differ => "pixelsDiffer",
             .size_mismatch => "sizeMismatch",
+            .structural_similarity => "structuralSimilarity",
         };
     }
 };
@@ -102,6 +104,8 @@ pub const Options = struct {
     ignore_regions: []const Rect = &.{},
     /// Only the largest regions are reported; the rest are counted in `omitted_regions`.
     max_regions: u32 = default_max_regions,
+    /// Optional additional SSIM gate. Does not replace pixel or size checks.
+    minimum_ssim: ?f64 = null,
 };
 
 pub const Region = struct {
@@ -147,6 +151,8 @@ pub const Result = struct {
     diff_ratio: f64,
     regions: []Region,
     omitted_regions: u32,
+    /// Present after an opt-in SSIM gate; null if it cannot be evaluated.
+    ssim: ?Similarity = null,
 
     pub fn deinit(self: *Result) void {
         self.expected.deinit(self.gpa);
@@ -168,6 +174,7 @@ pub const CompareError = error{ InvalidOptions, OutOfMemory };
 pub fn compare(gpa: Allocator, expected: Image, actual: Image, options: Options) CompareError!Result {
     if (!(options.threshold >= 0 and options.threshold <= 1)) return error.InvalidOptions;
     if (options.max_diff_ratio) |r| if (!(r >= 0 and r <= 1)) return error.InvalidOptions;
+    if (options.minimum_ssim) |r| if (!(r >= 0 and r <= 1)) return error.InvalidOptions;
 
     const width = @max(expected.width, actual.width);
     const height = @max(expected.height, actual.height);
@@ -278,7 +285,7 @@ pub fn compare(gpa: Allocator, expected: Image, actual: Image, options: Options)
     }
     for (regions.items, 1..) |*r, id| r.id = @intCast(id);
 
-    return .{
+    var result: Result = .{
         .gpa = gpa,
         .expected = e,
         .actual = a,
@@ -295,6 +302,99 @@ pub fn compare(gpa: Allocator, expected: Image, actual: Image, options: Options)
         .regions = try regions.toOwnedSlice(gpa),
         .omitted_regions = omitted,
     };
+    if (opts.minimum_ssim) |minimum| {
+        result.ssim = structuralSimilarity(result);
+        if (result.passed and (result.ssim == null or result.ssim.?.score < minimum)) {
+            result.passed = false;
+            result.reason = .structural_similarity;
+        }
+    }
+    return result;
+}
+
+/// Block SSIM on equal-size images, ignoring exactly the mask used by comparison.
+/// White-composited sRGB luma, 8x8 non-overlapping blocks (partial edge blocks
+/// included), population moments, pixel-count weighted mean. Negative scores
+/// are preserved. Returns null for unequal geometry or all pixels masked.
+pub const Similarity = struct { score: f64, samples: u64 };
+pub fn structuralSimilarity(result: Result) ?Similarity {
+    if (result.expected.width != result.actual.width or result.expected.height != result.actual.height) return null;
+    const side = 8;
+    const c1 = (0.01 * 255.0) * (0.01 * 255.0);
+    const c2 = (0.03 * 255.0) * (0.03 * 255.0);
+    const w: usize = result.width;
+    const h: usize = result.height;
+    var weighted: f64 = 0;
+    var samples: u64 = 0;
+    var y: usize = 0;
+    while (y < h) : (y += @min(side, h - y)) {
+        var x: usize = 0;
+        while (x < w) : (x += @min(side, w - x)) {
+            var n: u64 = 0;
+            var identical = true;
+            var sx: f64 = 0;
+            var sy: f64 = 0;
+            var sxx: f64 = 0;
+            var syy: f64 = 0;
+            var sxy: f64 = 0;
+            for (y..y + @min(side, h - y)) |yy| for (x..x + @min(side, w - x)) |xx| {
+                if (result.class(xx, yy) == .ignored) continue;
+                const a = compositeLuma(result.expected.get(xx, yy));
+                const b = compositeLuma(result.actual.get(xx, yy));
+                identical = identical and a == b;
+                n += 1;
+                sx += a;
+                sy += b;
+                sxx += a * a;
+                syy += b * b;
+                sxy += a * b;
+            };
+            if (n == 0) continue;
+            const count: f64 = @floatFromInt(n);
+            const mx = sx / count;
+            const my = sy / count;
+            const vx = @max(0, sxx / count - mx * mx);
+            const vy = @max(0, syy / count - my * my);
+            const cov = sxy / count - mx * my;
+            const score = if (identical) 1 else (2 * mx * my + c1) * (2 * cov + c2) / ((mx * mx + my * my + c1) * (vx + vy + c2));
+            weighted += std.math.clamp(score, -1, 1) * count;
+            samples += n;
+        }
+    }
+    if (samples == 0) return null;
+    return .{ .score = std.math.clamp(weighted / @as(f64, @floatFromInt(samples)), -1, 1), .samples = samples };
+}
+
+fn compositeLuma(c: Rgba) f64 {
+    const alpha: f64 = @as(f64, @floatFromInt(c.a)) / 255;
+    return color.luma(c) * alpha + 255 * (1 - alpha);
+}
+
+/// Strict rectangle validation for caller-supplied pixel geometry; unlike masks,
+/// no clipping or negative/empty widths are permitted.
+pub fn rectFits(image: Image, r: Rect) bool {
+    return r.x >= 0 and r.y >= 0 and r.width > 0 and r.height > 0 and
+        r.x <= image.width and r.y <= image.height and
+        r.width <= @as(i64, image.width) - r.x and r.height <= @as(i64, image.height) - r.y;
+}
+
+/// Native-size heatmap of raw perceptual delta, independent of threshold. Black
+/// means unchanged; yellow/red mean increasing delta; ignored pixels transparent,
+/// missing pixels magenta. The heatmap never determines pass/fail.
+pub fn heatmap(gpa: Allocator, result: Result) !Image {
+    const out = try Image.init(gpa, result.width, result.height);
+    for (0..result.height) |y| for (0..result.width) |x| {
+        const c: Rgba = switch (result.class(x, y)) {
+            .ignored => transparent,
+            .missing => .{ .r = 255, .g = 0, .b = 255, .a = 255 },
+            else => blk: {
+                const v = @sqrt(@min(1, @abs(color.delta(result.expected.get(x, y), result.actual.get(x, y), y * @as(usize, result.width) + x, false)) / color.max_yiq_delta));
+                break :blk .{ .r = @intFromFloat(@round(@min(v * 2, 1) * 255)), .g = @intFromFloat(@round(@max(0, 1 - @abs(2 * v - 1)) * 255)), .b = 0, .a = 255 };
+            },
+        };
+        out.set(x, y, c);
+    };
+    return out;
 }
 
 const transparent: Rgba = .{ .r = 0, .g = 0, .b = 0, .a = 0 };
