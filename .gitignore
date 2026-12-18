@@ -9,3 +9,5 @@ core/.zig-cache/
 .moon/docker/
 *.xcodeproj/xcuserdata/
 /zig-out/
+.obsidian/workspace*.json
+.obsidian/cache

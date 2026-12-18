@@ -1,3 +1,10 @@
+---
+title: Architecture
+tags:
+  - pixel-diff
+  - architecture
+---
+
 # Architecture
 
 ```
@@ -55,7 +62,7 @@ are exported. The build is reproducible.
 `scripts/package-release.py` zips the XCFramework deterministically and prints the checksum.
 `release/CPixelDiff.sources.sha256` stores a hash of the Zig version and every core source from
 which `coreChecksum` was computed; `moon run core:check-stamp` fails when `core/` changed without a
-refresh. See [releasing.md](releasing.md).
+refresh. See [[releasing]].
 
 ## Root Zig package
 
