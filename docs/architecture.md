@@ -1,3 +1,10 @@
+---
+title: Architecture
+tags:
+  - pixel-diff
+  - architecture
+---
+
 # Architecture
 
 ```
@@ -38,7 +45,7 @@ exports the C ABI declared in `core/include/pixeldiff.h`:
   stable integer enums;
 - the C library uses the C allocator (it links libc); the Zig module takes an allocator.
 
-The full contract (ownership, status codes, thread safety, stability): [c-abi.md](c-abi.md).
+The full contract (ownership, status codes, thread safety, stability): [[c-abi]].
 
 The core JSON (`pd_result_json`, `result.json`) has sorted keys, floats rounded to 6 decimals and
 `schemaVersion` 1. The Swift agent report is built from the same data.
@@ -60,7 +67,7 @@ are exported. The build is reproducible.
 `scripts/package-release.py` zips the XCFramework deterministically and prints the checksum.
 `release/CPixelDiff.sources.sha256` stores a hash of the Zig version and every core source from
 which `coreChecksum` was computed; `moon run core:check-stamp` fails when `core/` changed without a
-refresh. See [releasing.md](releasing.md).
+refresh. See [[releasing]].
 
 ## Root Zig package
 
@@ -88,7 +95,7 @@ up to date. Zig and Moon versions are pinned in `mise.toml`.
 ## Kotlin Multiplatform
 
 `kotlin/` is a Gradle build with one library module, `kotlin/pixeldiff`
-([kotlin.md](kotlin.md)). All public types are in `commonMain`; the only platform code is
+([[kotlin]]). All public types are in `commonMain`; the only platform code is
 `internal expect object Core`, which mirrors the C ABI one function at a time:
 
 - **Kotlin/Native** (`nativeMain`): cinterop on `pixeldiff.h`. `kotlin/native/build.zig` builds
@@ -104,7 +111,7 @@ up to date. Zig and Moon versions are pinned in `mise.toml`.
   after the last call returns, whether `close()` or a cleaner gets there first.
 
 Gradle runs every Zig build from the host (cross-compiling Linux from macOS), so one machine
-produces all artifacts. Supported and tested targets: [platforms.md](platforms.md).
+produces all artifacts. Supported and tested targets: [[platforms]].
 
 ## Shared fixtures
 

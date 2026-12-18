@@ -1,0 +1,9 @@
+{
+  "useMarkdownLinks": false,
+  "newLinkFormat": "shortest",
+  "newFileLocation": "folder",
+  "newFileFolderPath": "docs",
+  "attachmentFolderPath": "docs/assets",
+  "alwaysUpdateLinks": true,
+  "userIgnoreFilters": [".build/", ".swiftpm/", "build/", "core/zig-out/", "zig-out/", ".zig-cache/", "core/.zig-cache/", ".moon/cache/", ".moon/docker/"]
+}

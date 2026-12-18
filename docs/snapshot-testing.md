@@ -1,3 +1,10 @@
+---
+title: Snapshot testing
+tags:
+  - pixel-diff
+  - guide
+---
+
 # Snapshot testing
 
 ## How it works
@@ -13,7 +20,7 @@ image and compares it with a baseline PNG checked into the repository:
 3. Record mode or a missing baseline: the image is written as the baseline and the test passes
    (with a note). In CI (`CI=true`) a missing baseline fails instead, so a forgotten baseline is
    never silently accepted.
-4. Otherwise the Zig core compares the two images (see [algorithm.md](algorithm.md)). On a match,
+4. Otherwise the Zig core compares the two images (see [[algorithm]]). On a match,
    old artifacts for that snapshot are removed. On a mismatch, artifacts are written to
    `<project root>/build/pixeldiff/<TestClass>/<name>/` and the test fails with a message like:
 
@@ -60,7 +67,7 @@ Clients with exhaustive switches over `Outcome` or `AgentReport.Status` must han
 | `diff.html` | Interactive viewer (format `html` or `both`) |
 | `crops/region-N-{expected,actual,diff}.png` | Close-ups of the first 16 regions |
 | `result.json` | Raw core result |
-| `agent-report.json`, `agent-report.md` | Report for agents, see [agent-report.md](agent-report.md) |
+| `agent-report.json`, `agent-report.md` | Report for agents, see [[agent-report]] |
 
 `build/pixeldiff/agent-summary.{json,md}` lists all snapshots that currently have a report.
 
@@ -162,7 +169,7 @@ example with recorded baselines and a deliberate color-change failure.
 - Classification is heuristic: shifts are searched within ±16 px and for regions up to 256×256 px;
   larger moves are reported as `shapeChange` or added/removed pairs.
 - The prebuilt XCFramework is macOS arm64 only; Intel Macs are not supported. The same core is
-  packaged for the JVM and Kotlin/Native on macOS arm64 and Linux; see [platforms.md](platforms.md).
+  packaged for the JVM and Kotlin/Native on macOS arm64 and Linux; see [[platforms]].
 - Baseline names are sanitized to `[A-Za-z0-9._-]` (other characters become `-`), so two names
   that differ only in such characters, for example `card/dark` and `card:dark`, share one baseline
   file. Use names that stay distinct after sanitizing.

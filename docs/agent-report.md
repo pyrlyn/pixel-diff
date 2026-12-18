@@ -1,3 +1,10 @@
+---
+title: Agent report
+tags:
+  - pixel-diff
+  - reference
+---
+
 # Agent report
 
 Every failing comparison (and every comparison with `PIXELDIFF_ALWAYS=1` or `--always`) writes
@@ -37,7 +44,7 @@ The summary counts blocked checks in failed so command-line gates stay non-green
 |-------|---------|
 | `id` | 1-based number; the same number is drawn on diff.png and diff.html |
 | `kind` | `colorChange`, `contentAdded`, `contentRemoved`, `shift`, `resize`, `shapeChange`, `antialiasOnly`, `sizeMismatch` |
-| `confidence` | 0..1, see [algorithm.md](algorithm.md#6-region-classification) |
+| `confidence` | 0..1, see [[algorithm#6. Region classification]] |
 | `bbox` | Pixel rectangle `x`, `y`, `width`, `height` (origin top-left) |
 | `bboxNormalized` | The same rectangle divided by the canvas size |
 | `pixelCount`, `areaRatio` | Changed pixels in the region and their share of the canvas |

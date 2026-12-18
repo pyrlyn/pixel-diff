@@ -14,3 +14,5 @@ kotlin/.kotlin/
 kotlin/build/
 kotlin/pixeldiff/build/
 examples/c/zig-out/
+.obsidian/workspace*.json
+.obsidian/cache

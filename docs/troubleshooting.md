@@ -1,3 +1,10 @@
+---
+title: Troubleshooting and limitations
+tags:
+  - pixel-diff
+  - guide
+---
+
 # Troubleshooting and limitations
 
 ## Error diagnostics
@@ -14,13 +21,13 @@ Kotlin as `CoreException.status`, C as the return value. The table maps what you
 | `InvalidOptions` | `threshold` or `maxDiffRatio` outside `[0, 1]` or NaN; in the wrappers also negative counts or rectangle sizes | Fix the option; the message names it |
 | `OutOfRange` / status 6 | Region index `>= regions.size` in `cropPng` | Use indices from `result.regions` (0-based; `id` is 1-based) |
 | `OutOfMemory` / status 3 | An allocation failed, usually for very large images | Compare smaller images or raise the memory limit |
-| Kotlin `NativeLibraryException: ... has no native library for ...` | The JVM runs on a platform without a packaged library (see [platforms.md](platforms.md)) | Build `libpixeldiff_jni` with `kotlin/native/build.zig` and pass `-Dpixeldiff.library.path=<file>` |
+| Kotlin `NativeLibraryException: ... has no native library for ...` | The JVM runs on a platform without a packaged library (see [[platforms]]) | Build `libpixeldiff_jni` with `kotlin/native/build.zig` and pass `-Dpixeldiff.library.path=<file>` |
 | Kotlin `NativeLibraryException: ... could not load ...` | Usually glibc older than 2.17 or musl, or a `noexec` temporary directory | Use a glibc distribution; set `java.io.tmpdir` to an executable directory, or pass the library path |
 | Kotlin `NativeLibraryException: ... has ABI n, this wrapper needs m` or `... is not a pixel-diff JNI library` | `-Dpixeldiff.library.path` points at a library from another build, or at an unrelated library | Use the library from the same build as the Kotlin classes |
 | Kotlin `IllegalStateException: PixelImage is closed` | A call after `close()` (or after `use { }` returned) | Keep the object open while it is used |
 | Swift test fails with "missing baseline" in CI | Baselines are recorded only outside CI | Record locally with `PIXELDIFF_RECORD=1` and commit the PNG |
 | Swift `invalidOptions` from `ArtifactWriter` about a directory | The artifact directory holds files pixel-diff did not write | Pick an empty directory; pixel-diff never deletes files it does not own |
-| Swift package fails to resolve the binary target | The release asset for `coreVersion` is not published yet, or the checksum changed | Build locally: `moon run core:build`, then `PIXELDIFF_LOCAL_CORE=1` (see [releasing.md](releasing.md)) |
+| Swift package fails to resolve the binary target | The release asset for `coreVersion` is not published yet, or the checksum changed | Build locally: `moon run core:build`, then `PIXELDIFF_LOCAL_CORE=1` (see [[releasing]]) |
 
 To see what the core decided, write the JSON (`coreJson()` in Kotlin, `pd_result_json` in C,
 `result.json` in the Swift artifact folder): it holds every option and region with its kind,
@@ -34,7 +41,7 @@ confidence and colors.
   The core ignores ICC profiles and gamma chunks: the Swift package converts tagged PNGs to sRGB
   through ImageIO before comparing, the Kotlin library and the C ABI do not.
 - Images and the comparison canvas are limited to `16384 * 16384` pixels.
-- Classification is heuristic ([algorithm.md](algorithm.md#6-region-classification)): shifts are
+- Classification is heuristic ([[algorithm#6. Region classification]]): shifts are
   found only within ±16 px and for regions up to 256×256 px; larger moves come out as
   `shapeChange` or as added and removed pairs.
 - Every region is classified before `maxRegions` truncates the list, so a comparison with many
@@ -43,7 +50,7 @@ confidence and colors.
 
 ### Swift
 
-- See [snapshot-testing.md](snapshot-testing.md#limitations) for rendering, appearance and naming
+- See [[snapshot-testing#Limitations]] for rendering, appearance and naming
   limitations of `assertSnapshot`.
 
 ### Kotlin
@@ -55,5 +62,5 @@ confidence and colors.
 
 ### Platforms
 
-See [platforms.md](platforms.md): Intel macOS, Windows, musl Linux, iOS, Android, JS and Wasm have
+See [[platforms]]: Intel macOS, Windows, musl Linux, iOS, Android, JS and Wasm have
 no binaries. Linux x86_64 is tested under Rosetta, not on x86_64 hardware.

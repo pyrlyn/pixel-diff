@@ -1,3 +1,10 @@
+---
+title: Supported platforms
+tags:
+  - pixel-diff
+  - reference
+---
+
 # Supported platforms
 
 A platform is listed as **tested** only when the test suite ran on it. **Built** means the
@@ -21,7 +28,7 @@ binaries are produced and shipped but no test has run on that platform yet.
 - **Windows**, **iOS**, **Android**, **musl Linux** (Alpine): no binaries. The core is portable Zig
   and builds for these targets, but nothing packages or tests it. On the JVM, these platforms get
   a `NativeLibraryException` that names the platform; a library built by hand can be passed with
-  `-Dpixeldiff.library.path=<file>` (see [kotlin.md](kotlin.md#native-library-loading-jvm)).
+  `-Dpixeldiff.library.path=<file>` (see [[kotlin#Native library loading (JVM)]]).
 - **Kotlin/JS and Wasm**: no targets.
 
 ## Minimum versions

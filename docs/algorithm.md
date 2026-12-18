@@ -1,3 +1,10 @@
+---
+title: Comparison algorithm
+tags:
+  - pixel-diff
+  - reference
+---
+
 # Comparison algorithm
 
 All of this lives in the Zig core (`core/src/compare.zig`, `color.zig`) and is deterministic: the
@@ -84,6 +91,6 @@ gets a one-line English `description`, for example
   areas hatched. Every region gets a 2 px contour with a 1 px white outline and its number on all
   three panels.
 - Crops (`render.crop`): expected, actual and diff crops of each region with an 8 px margin.
-- `diff.html` (`html.zig`): see [snapshot-testing.md](snapshot-testing.md#html-viewer).
+- `diff.html` (`html.zig`): see [[snapshot-testing#HTML viewer]].
 - PNG output is RGBA8 with no metadata (no timestamps, no gamma or color chunks), so encoding is
   reproducible. Large composites use the fast deflate level.

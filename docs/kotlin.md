@@ -1,22 +1,29 @@
+---
+title: Kotlin Multiplatform
+tags:
+  - pixel-diff
+  - guide
+---
+
 # Kotlin Multiplatform
 
 `kotlin/` holds `dev.pyrlyn.pixeldiff:pixeldiff`, a Kotlin Multiplatform library with one public
 API in `commonMain`. It does not reimplement anything: every comparison, PNG encode and decode,
 render and report goes through the C ABI of the same Zig core the Swift package uses
-([c-abi.md](c-abi.md)), so results are byte-identical across Swift, the JVM and Kotlin/Native.
+([[c-abi]]), so results are byte-identical across Swift, the JVM and Kotlin/Native.
 
 | Target | Binding | Native code |
 |--------|---------|-------------|
 | `jvm` (Java 17+) | JNI: `kotlin/native/pixeldiff_jni.c`, a thin shim over `pd_*` | `libpixeldiff_jni.{dylib,so}` packed in the jar |
 | `macosArm64`, `linuxArm64`, `linuxX64` | cinterop on `pixeldiff.h` | `libpixeldiff.a` embedded in the cinterop klib |
 
-Which of these were tested where: [platforms.md](platforms.md).
+Which of these were tested where: [[platforms]].
 
 ## Dependency
 
 The library is not on Maven Central. Builds of this repository publish it to GitHub Packages
 (`https://maven.pkg.github.com/pyrlyn/pixel-diff`, which needs a GitHub token even to read) or to
-a local directory; see [Building and publishing](#building-and-publishing).
+a local directory; see [[#Building and publishing]].
 
 ```kotlin
 // settings.gradle.kts
@@ -69,7 +76,7 @@ This exact function runs on every target as `DocExampleTest`. On `fixtures/sampl
 ## API
 
 All public types live in `dev.pyrlyn.pixeldiff`. Names follow the Swift package; differences are
-listed [below](#differences-from-the-swift-package).
+listed [[#Differences from the Swift package|below]].
 
 | Type | What it is |
 |------|------------|
@@ -86,7 +93,7 @@ listed [below](#differences-from-the-swift-package).
 
 Regions are ordered largest first (pixel count, then top to bottom, then left to right) and at most
 `maxRegions` are returned; `omittedRegions` counts the rest. Region semantics, kinds and confidences
-are described in [algorithm.md](algorithm.md).
+are described in [[algorithm]].
 
 ### Pixels: size, stride and channels
 
@@ -108,8 +115,8 @@ Every failure is a subclass of the sealed `PixelDiffException`, except use after
 | `NativeLibraryException` | JVM only: the JNI library is missing for this platform, cannot be loaded, or has a different ABI version |
 | `IllegalStateException` | A method was called on a closed `PixelImage` or `Comparison` |
 
-Status codes and their causes: [c-abi.md](c-abi.md#status-codes). Diagnosis of common failures:
-[troubleshooting.md](troubleshooting.md).
+Status codes and their causes: [[c-abi#Status codes]]. Diagnosis of common failures:
+[[troubleshooting]].
 
 ### Titles
 
@@ -189,4 +196,4 @@ The version comes from `pixeldiff.version` in `kotlin/gradle.properties`. Keep i
 version (`PixelDiff.version`, `coreVersion` in `Package.swift`) when you release.
 
 Linux checks run in Docker on Colima (arm64 VM) with the libraries cross-compiled on the host;
-[platforms.md](platforms.md) has the exact commands.
+[[platforms]] has the exact commands.

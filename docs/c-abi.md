@@ -1,3 +1,10 @@
+---
+title: C ABI
+tags:
+  - pixel-diff
+  - reference
+---
+
 # C ABI
 
 `core/include/pixeldiff.h` is the only interface between the Zig core and the wrappers (Swift,
@@ -117,4 +124,4 @@ Expected output on the sample pair (exit code 1, images differ):
 - The JNI shim reports its own layout version (`PD_JNI_ABI` in `kotlin/native/pixeldiff_jni.c`);
   `NativeLoader` refuses a library whose version differs from the Kotlin code (`Jni.ABI_VERSION`).
 - The Swift package pins the prebuilt core by `coreVersion` and checksum in `Package.swift`; see
-  [releasing.md](releasing.md).
+  [[releasing]].
