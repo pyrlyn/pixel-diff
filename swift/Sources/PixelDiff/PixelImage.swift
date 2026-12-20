@@ -11,6 +11,13 @@ public final class PixelImage: @unchecked Sendable {
     public let width: Int
     public let height: Int
 
+    /// Checks a positive pixel rectangle without clipping or numeric truncation.
+    public func contains(_ rect: PixelRect) -> Bool {
+        guard let x = Int32(exactly: rect.x), let y = Int32(exactly: rect.y),
+              let width = Int32(exactly: rect.width), let height = Int32(exactly: rect.height) else { return false }
+        return pd_image_rect_fits(handle, pd_rect(x: x, y: y, width: width, height: height))
+    }
+
     public static let bytesPerPixel = 4
     static let bitsPerComponent = 8
     static let maxChannel = 255
@@ -49,8 +56,10 @@ public final class PixelImage: @unchecked Sendable {
     /// Converts any CGImage to sRGB RGBA8 with straight alpha.
     ///
     /// Color-managed: Display P3 and other profiles are converted to sRGB by CoreGraphics.
-    /// Translucent pixels go through a premultiplied context, so their color channels may be
-    /// rounded by one step; opaque pixels are exact.
+    /// Opaque pixels are exact. Translucent pixels go through a premultiplied 8-bit context, so
+    /// their color loses precision as alpha drops: at alpha 16 a channel moves by up to about 8
+    /// steps, at alpha 1 only "zero or full" survives. Use `init(rgba:width:height:)` when exact
+    /// translucent colors matter.
     public convenience init(cgImage: CGImage) throws {
         let rgba = try PixelImage.srgbPixels(of: cgImage)
         try self.init(rgba: rgba, width: cgImage.width, height: cgImage.height)

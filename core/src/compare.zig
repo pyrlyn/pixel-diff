@@ -67,12 +67,14 @@ pub const Reason = enum(u8) {
     none = 0,
     pixels_differ = 1,
     size_mismatch = 2,
+    structural_similarity = 3,
 
     pub fn name(self: Reason) []const u8 {
         return switch (self) {
             .none => "none",
             .pixels_differ => "pixelsDiffer",
             .size_mismatch => "sizeMismatch",
+            .structural_similarity => "structuralSimilarity",
         };
     }
 };
@@ -102,6 +104,8 @@ pub const Options = struct {
     ignore_regions: []const Rect = &.{},
     /// Only the largest regions are reported; the rest are counted in `omitted_regions`.
     max_regions: u32 = default_max_regions,
+    /// Optional additional SSIM gate. Does not replace pixel or size checks.
+    minimum_ssim: ?f64 = null,
 };
 
 pub const Region = struct {
@@ -147,6 +151,8 @@ pub const Result = struct {
     diff_ratio: f64,
     regions: []Region,
     omitted_regions: u32,
+    /// Present after an opt-in SSIM gate; null if it cannot be evaluated.
+    ssim: ?Similarity = null,
 
     pub fn deinit(self: *Result) void {
         self.expected.deinit(self.gpa);
@@ -162,18 +168,22 @@ pub const Result = struct {
     }
 };
 
-pub const CompareError = error{ InvalidOptions, OutOfMemory };
+pub const CompareError = error{ InvalidOptions, OutOfMemory, ImageTooLarge };
 
 /// Compares `actual` against `expected`. Both images are copied into the result.
 pub fn compare(gpa: Allocator, expected: Image, actual: Image, options: Options) CompareError!Result {
     if (!(options.threshold >= 0 and options.threshold <= 1)) return error.InvalidOptions;
     if (options.max_diff_ratio) |r| if (!(r >= 0 and r <= 1)) return error.InvalidOptions;
+    if (options.minimum_ssim) |r| if (!(r >= 0 and r <= 1)) return error.InvalidOptions;
 
     const width = @max(expected.width, actual.width);
     const height = @max(expected.height, actual.height);
     const overlap_w = @min(expected.width, actual.width);
     const overlap_h = @min(expected.height, actual.height);
     const size_mismatch = expected.width != actual.width or expected.height != actual.height;
+    // Two valid images can still span a huge canvas (16384x1 against 1x16384); the per-pixel
+    // class map and the 3-panel composite scale with it.
+    if (@as(u64, width) * height > img.max_pixels) return error.ImageTooLarge;
 
     var e = try expected.clone(gpa);
     errdefer e.deinit(gpa);
@@ -278,7 +288,7 @@ pub fn compare(gpa: Allocator, expected: Image, actual: Image, options: Options)
     }
     for (regions.items, 1..) |*r, id| r.id = @intCast(id);
 
-    return .{
+    var result: Result = .{
         .gpa = gpa,
         .expected = e,
         .actual = a,
@@ -295,10 +305,105 @@ pub fn compare(gpa: Allocator, expected: Image, actual: Image, options: Options)
         .regions = try regions.toOwnedSlice(gpa),
         .omitted_regions = omitted,
     };
+    if (opts.minimum_ssim) |minimum| {
+        result.ssim = structuralSimilarity(result);
+        if (result.passed and (result.ssim == null or result.ssim.?.score < minimum)) {
+            result.passed = false;
+            result.reason = .structural_similarity;
+        }
+    }
+    return result;
+}
+
+/// Block SSIM on equal-size images, ignoring exactly the mask used by comparison.
+/// White-composited sRGB luma, 8x8 non-overlapping blocks (partial edge blocks
+/// included), population moments, pixel-count weighted mean. Negative scores
+/// are preserved. Returns null for unequal geometry or all pixels masked.
+pub const Similarity = struct { score: f64, samples: u64 };
+pub fn structuralSimilarity(result: Result) ?Similarity {
+    if (result.expected.width != result.actual.width or result.expected.height != result.actual.height) return null;
+    const side = 8;
+    const c1 = (0.01 * 255.0) * (0.01 * 255.0);
+    const c2 = (0.03 * 255.0) * (0.03 * 255.0);
+    const w: usize = result.width;
+    const h: usize = result.height;
+    var weighted: f64 = 0;
+    var samples: u64 = 0;
+    var y: usize = 0;
+    while (y < h) : (y += @min(side, h - y)) {
+        var x: usize = 0;
+        while (x < w) : (x += @min(side, w - x)) {
+            var n: u64 = 0;
+            var identical = true;
+            var sx: f64 = 0;
+            var sy: f64 = 0;
+            var sxx: f64 = 0;
+            var syy: f64 = 0;
+            var sxy: f64 = 0;
+            for (y..y + @min(side, h - y)) |yy| for (x..x + @min(side, w - x)) |xx| {
+                if (result.class(xx, yy) == .ignored) continue;
+                const a = compositeLuma(result.expected.get(xx, yy));
+                const b = compositeLuma(result.actual.get(xx, yy));
+                identical = identical and a == b;
+                n += 1;
+                sx += a;
+                sy += b;
+                sxx += a * a;
+                syy += b * b;
+                sxy += a * b;
+            };
+            if (n == 0) continue;
+            const count: f64 = @floatFromInt(n);
+            const mx = sx / count;
+            const my = sy / count;
+            const vx = @max(0, sxx / count - mx * mx);
+            const vy = @max(0, syy / count - my * my);
+            const cov = sxy / count - mx * my;
+            const score = if (identical) 1 else (2 * mx * my + c1) * (2 * cov + c2) / ((mx * mx + my * my + c1) * (vx + vy + c2));
+            weighted += std.math.clamp(score, -1, 1) * count;
+            samples += n;
+        }
+    }
+    if (samples == 0) return null;
+    return .{ .score = std.math.clamp(weighted / @as(f64, @floatFromInt(samples)), -1, 1), .samples = samples };
+}
+
+fn compositeLuma(c: Rgba) f64 {
+    const alpha: f64 = @as(f64, @floatFromInt(c.a)) / 255;
+    return color.luma(c) * alpha + 255 * (1 - alpha);
+}
+
+/// Strict rectangle validation for caller-supplied pixel geometry; unlike masks,
+/// no clipping or negative/empty widths are permitted.
+pub fn rectFits(image: Image, r: Rect) bool {
+    return r.x >= 0 and r.y >= 0 and r.width > 0 and r.height > 0 and
+        r.x <= image.width and r.y <= image.height and
+        r.width <= @as(i64, image.width) - r.x and r.height <= @as(i64, image.height) - r.y;
+}
+
+/// Native-size heatmap of raw perceptual delta, independent of threshold. Black
+/// means unchanged; yellow/red mean increasing delta; ignored pixels transparent,
+/// missing pixels magenta. The heatmap never determines pass/fail.
+pub fn heatmap(gpa: Allocator, result: Result) !Image {
+    const out = try Image.init(gpa, result.width, result.height);
+    for (0..result.height) |y| for (0..result.width) |x| {
+        const c: Rgba = switch (result.class(x, y)) {
+            .ignored => transparent,
+            .missing => .{ .r = 255, .g = 0, .b = 255, .a = 255 },
+            else => blk: {
+                const v = @sqrt(@min(1, @abs(color.delta(result.expected.get(x, y), result.actual.get(x, y), y * @as(usize, result.width) + x, false)) / color.max_yiq_delta));
+                break :blk .{ .r = @intFromFloat(@round(@min(v * 2, 1) * 255)), .g = @intFromFloat(@round(@max(0, 1 - @abs(2 * v - 1)) * 255)), .b = 0, .a = 255 };
+            },
+        };
+        out.set(x, y, c);
+    };
+    return out;
 }
 
 const transparent: Rgba = .{ .r = 0, .g = 0, .b = 0, .a = 0 };
 
+/// Largest first, so the most important change is region #1 and `max_regions` keeps the biggest;
+/// position breaks ties so the order (and the numbers drawn on images) is deterministic.
 fn regionLessThan(_: void, l: Region, r: Region) bool {
     if (l.pixel_count != r.pixel_count) return l.pixel_count > r.pixel_count;
     if (l.box.y != r.box.y) return l.box.y < r.box.y;
@@ -344,6 +449,9 @@ fn antialiased(image: Image, other: Image, x1: usize, y1: usize, w: usize, h: us
         (hasManySiblings(image, max_x, max_y, w, h) and hasManySiblings(other, max_x, max_y, w, h));
 }
 
+/// True when more than `sibling_limit` of the 8 neighbours of (x1, y1) have exactly its color,
+/// i.e. the pixel lies in a flat area rather than on an edge. A pixel on the image border counts
+/// one extra sibling, as in pixelmatch, so borders do not look like edges.
 fn hasManySiblings(image: Image, x1: usize, y1: usize, w: usize, h: usize) bool {
     const x0 = x1 -| 1;
     const y0 = y1 -| 1;
@@ -366,6 +474,8 @@ const Cluster = struct {
     y1: u32,
     diff: u64,
     aa: u64,
+    /// Merged into another cluster; dropped when mergeClusters compacts the list.
+    dead: bool = false,
 
     fn box(self: Cluster) Box {
         return .{ .x = self.x0, .y = self.y0, .width = self.x1 - self.x0 + 1, .height = self.y1 - self.y0 + 1 };
@@ -380,7 +490,7 @@ const confidence_shape = 0.5;
 pub const max_shift_search: i32 = 16;
 /// Regions larger than this (in pixels) skip shift detection to bound the cost.
 const max_shift_area: u64 = 256 * 256;
-/// Share of the region that may still mismatch after undoing a shift.
+/// Share of the changed pixels that may still mismatch after undoing a shift.
 const shift_mismatch_tolerance = 0.02;
 /// Share of the region that must be background for added/removed content.
 const background_majority = 0.95;
@@ -560,7 +670,7 @@ const Context = struct {
             }
             return r;
         }
-        if (self.detectShift(box)) |s| {
+        if (self.detectShift(box, c.diff + c.aa)) |s| {
             r.kind = .shift;
             r.dx = s.dx;
             r.dy = s.dy;
@@ -679,10 +789,13 @@ const Context = struct {
     const Shift = struct { dx: i32, dy: i32, confidence: f64 };
 
     /// Finds an offset (dx, dy) such that actual(p) == expected(p - d) over the region.
-    fn detectShift(self: *const Context, box: Box) ?Shift {
+    fn detectShift(self: *const Context, box: Box, changed: u64) ?Shift {
         const area = box.area();
-        if (area > max_shift_area) return null;
-        const allowed: u64 = @intFromFloat(@floor(@as(f64, @floatFromInt(area)) * shift_mismatch_tolerance));
+        if (area > max_shift_area or changed == 0) return null;
+        // The tolerance is a share of the changed pixels, not of the box: a thin recolored
+        // stroke fills a tiny part of its box, so any offset would "explain" it within 2% of
+        // the box area and the recolor would be reported as a shift.
+        const allowed: u64 = @intFromFloat(@floor(@as(f64, @floatFromInt(changed)) * shift_mismatch_tolerance));
         var best: ?Shift = null;
         var best_mismatch: u64 = std.math.maxInt(u64);
         var dy: i32 = -max_shift_search;
@@ -693,7 +806,7 @@ const Context = struct {
                 const limit = @min(allowed, best_mismatch -| 1);
                 if (self.shiftMismatch(box, dx, dy, limit)) |m| {
                     best_mismatch = m;
-                    best = .{ .dx = dx, .dy = dy, .confidence = confidence_certain - @as(f64, @floatFromInt(m)) / @as(f64, @floatFromInt(area)) };
+                    best = .{ .dx = dx, .dy = dy, .confidence = confidence_certain - @as(f64, @floatFromInt(m)) / @as(f64, @floatFromInt(changed)) };
                     if (m == 0) return best;
                 }
             }
@@ -735,6 +848,8 @@ fn mode(values: []u32) ?Rgba {
     return Rgba.unpack(best);
 }
 
+/// Pixels strictly between the inclusive intervals [a0, a1] and [b0, b1] on one axis; 0 when
+/// they touch or overlap.
 fn gap(a0: u32, a1: u32, b0: u32, b1: u32) u32 {
     const start = @max(a0, b0);
     const end = @min(a1, b1);
@@ -748,18 +863,22 @@ fn clusterLessThan(_: void, l: Cluster, r: Cluster) bool {
 
 /// Merges clusters whose boxes are within `distance` pixels on both axes and that
 /// agree on whether they count as failures. Repeats until stable.
+///
+/// Sort-and-sweep on x. A merged cluster is only marked dead and the list is compacted once
+/// per pass: removing it in place shifted the whole tail on every merge, which made noisy
+/// screenshots (hundreds of thousands of small clusters) quadratic.
 fn mergeClusters(list: *std.ArrayList(Cluster), distance: u32, ignore_aa: bool) void {
     var changed = true;
     while (changed) {
         changed = false;
         std.mem.sort(Cluster, list.items, {}, clusterLessThan);
-        var i: usize = 0;
-        while (i < list.items.len) : (i += 1) {
-            var j: usize = i + 1;
-            while (j < list.items.len) {
-                const a = &list.items[i];
-                const b = list.items[j];
+        const items = list.items;
+        for (0..items.len) |i| {
+            if (items[i].dead) continue;
+            const a = &items[i];
+            for (items[i + 1 ..]) |*b| {
                 if (b.x0 > a.x1 +| distance +| 1) break;
+                if (b.dead) continue;
                 const same_kind = !ignore_aa or ((a.diff > 0) == (b.diff > 0));
                 if (same_kind and gap(a.x0, a.x1, b.x0, b.x1) <= distance and gap(a.y0, a.y1, b.y0, b.y1) <= distance) {
                     a.x0 = @min(a.x0, b.x0);
@@ -768,12 +887,17 @@ fn mergeClusters(list: *std.ArrayList(Cluster), distance: u32, ignore_aa: bool) 
                     a.y1 = @max(a.y1, b.y1);
                     a.diff += b.diff;
                     a.aa += b.aa;
-                    _ = list.orderedRemove(j);
+                    b.dead = true;
                     changed = true;
-                } else {
-                    j += 1;
                 }
             }
         }
+        var kept: usize = 0;
+        for (items) |c| {
+            if (c.dead) continue;
+            items[kept] = c;
+            kept += 1;
+        }
+        list.shrinkRetainingCapacity(kept);
     }
 }

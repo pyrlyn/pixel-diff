@@ -25,6 +25,22 @@ fn run(e: Image, a: Image, options: root.Options) !root.Result {
     return root.compare.compare(testing.allocator, e, a, options);
 }
 
+test "translucent pixels are compared after compositing" {
+    var e = try canvas(4, 4);
+    defer e.deinit(testing.allocator);
+    var a = try e.clone(testing.allocator);
+    defer a.deinit(testing.allocator);
+    a.set(1, 1, .{ .r = 255, .g = 0, .b = 0, .a = 128 });
+    var legacy = try run(e, a, .{});
+    defer legacy.deinit();
+    try testing.expect(!legacy.passed);
+    try testing.expect(legacy.diff_pixels >= 1);
+    var gated = try run(e, a, .{ .minimum_ssim = 1 });
+    defer gated.deinit();
+    try testing.expect(gated.ssim.?.score < 1);
+    try testing.expectEqual(@as(u64, 16), gated.ssim.?.samples);
+}
+
 test "identical images pass with no regions" {
     var e = try canvas(32, 32);
     defer e.deinit(testing.allocator);
@@ -328,4 +344,147 @@ test "diff composite has the expected geometry and decodes" {
     const style: root.Style = .{};
     try testing.expect(decoded.width >= 3 * r.width + 2 * style.panel_gap + 2 * style.margin);
     try testing.expect(decoded.height > r.height + 2 * style.margin);
+}
+
+test "images and canvases above image.max_pixels are refused" {
+    const gpa = testing.allocator;
+    const side = 16384;
+    var pixel: [root.image.channels]u8 = @splat(0);
+    try testing.expectError(error.ImageTooLarge, Image.fromRgba(gpa, side + 1, side, &pixel));
+    try testing.expectError(error.ImageTooLarge, Image.init(gpa, std.math.maxInt(u32), 2));
+    // Each image is small, but together they span a 16384x16385 canvas.
+    var wide = try canvas(side, 1);
+    defer wide.deinit(gpa);
+    var tall = try canvas(1, side + 1);
+    defer tall.deinit(gpa);
+    try testing.expectError(error.ImageTooLarge, run(wide, tall, .{}));
+}
+
+test "a recolored thin diagonal line is not a shift" {
+    var e = try canvas(220, 220);
+    defer e.deinit(testing.allocator);
+    var a = try e.clone(testing.allocator);
+    defer a.deinit(testing.allocator);
+    for (10..210) |i| {
+        e.set(i, i, .{ .r = 0, .g = 0, .b = 0, .a = 255 });
+        a.set(i, i, red);
+    }
+    var r = try run(e, a, .{});
+    defer r.deinit();
+    try testing.expectEqual(@as(usize, 1), r.regions.len);
+    try testing.expect(r.regions[0].kind != Kind.shift);
+}
+
+test "dense noise merges into the same regions in linear-ish time" {
+    // Thousands of one-pixel clusters within the merge distance of each other: the old in-place
+    // removal made this quadratic. The result must be one region covering the noise.
+    const gpa = testing.allocator;
+    var e = try canvas(400, 300);
+    defer e.deinit(gpa);
+    var a = try e.clone(gpa);
+    defer a.deinit(gpa);
+    var y: usize = 0;
+    while (y < 300) : (y += 3) {
+        var x: usize = (y / 3) % 3;
+        while (x < 400) : (x += 3) a.set(x, y, red);
+    }
+    var r = try run(e, a, .{});
+    defer r.deinit();
+    try testing.expectEqual(@as(usize, 1), r.regions.len);
+    try testing.expectEqual(root.Box{ .x = 0, .y = 0, .width = 400, .height = 298 }, r.regions[0].box);
+    var split = try run(e, a, .{ .merge_distance = 1 });
+    defer split.deinit();
+    try testing.expectEqual(@as(usize, 64), split.regions.len);
+    try testing.expect(split.omitted_regions > 10000);
+}
+
+test "titles with invalid UTF-8 still give valid JSON" {
+    const gpa = testing.allocator;
+    var e = try canvas(8, 8);
+    defer e.deinit(gpa);
+    var r = try run(e, e, .{});
+    defer r.deinit();
+    const json = try root.report.resultJson(gpa, r, "bad\xff\xfe title \xe2\x82 \xf0\x9f\x98\x80 \xed\xa0\x80");
+    defer gpa.free(json);
+    try testing.expect(std.unicode.utf8ValidateSlice(json));
+    const parsed = try std.json.parseFromSlice(std.json.Value, gpa, json, .{});
+    defer parsed.deinit();
+    const title = parsed.value.object.get("title").?.string;
+    try testing.expectEqualStrings("bad\u{fffd}\u{fffd} title \u{fffd}\u{fffd} \u{1f600} \u{fffd}\u{fffd}\u{fffd}", title);
+}
+
+test "SSIM is opt-in and independently gates pixel-tolerated changes" {
+    var e = try canvas(8, 8);
+    defer e.deinit(testing.allocator);
+    var a = try Image.init(testing.allocator, 8, 8);
+    defer a.deinit(testing.allocator);
+    a.fill(.{ .r = 0, .g = 0, .b = 0, .a = 255 });
+    var legacy = try run(e, a, .{ .threshold = 1 });
+    defer legacy.deinit();
+    try testing.expect(legacy.passed);
+    var r = try run(e, a, .{ .threshold = 1, .minimum_ssim = 0.99 });
+    defer r.deinit();
+    try testing.expect(!r.passed);
+    try testing.expectEqual(root.Reason.structural_similarity, r.reason);
+    try testing.expectEqual(@as(u64, 64), r.ssim.?.samples);
+    try testing.expectApproxEqAbs(@as(f64, 0.0001 / 1.0001), r.ssim.?.score, 1e-9);
+    var same = try run(e, e, .{ .minimum_ssim = 1 });
+    defer same.deinit();
+    try testing.expect(same.passed);
+    try testing.expectEqual(@as(f64, 1), same.ssim.?.score);
+    try testing.expectError(error.InvalidOptions, run(e, a, .{ .minimum_ssim = 1.01 }));
+}
+test "SSIM excludes masks and covers partial blocks; all masked is unavailable" {
+    var e = try canvas(9, 7);
+    defer e.deinit(testing.allocator);
+    var a = try e.clone(testing.allocator);
+    defer a.deinit(testing.allocator);
+    rect(a, 0, 0, 2, 3, red);
+    const ignore = [_]root.Rect{.{ .x = 0, .y = 0, .width = 2, .height = 3 }};
+    var r = try run(e, a, .{ .minimum_ssim = 1, .ignore_regions = &ignore });
+    defer r.deinit();
+    try testing.expect(r.passed);
+    try testing.expectEqual(@as(u64, 57), r.ssim.?.samples);
+    try testing.expectEqual(@as(f64, 1), r.ssim.?.score);
+    const all = [_]root.Rect{.{ .x = 0, .y = 0, .width = 9, .height = 7 }};
+    var masked = try run(e, a, .{ .minimum_ssim = 0, .ignore_regions = &all });
+    defer masked.deinit();
+    try testing.expect(!masked.passed);
+    try testing.expect(masked.ssim == null);
+}
+test "geometry and heatmap preserve masks and size mismatch" {
+    var e = try canvas(2, 1);
+    defer e.deinit(testing.allocator);
+    var a = try canvas(3, 1);
+    defer a.deinit(testing.allocator);
+    a.set(0, 0, red);
+    a.set(1, 0, blue);
+    const ignore = [_]root.Rect{.{ .x = 0, .y = 0, .width = 1, .height = 1 }};
+    var r = try run(e, a, .{ .threshold = 1, .minimum_ssim = 0, .ignore_regions = &ignore });
+    defer r.deinit();
+    try testing.expectEqual(root.Reason.size_mismatch, r.reason);
+    try testing.expect(r.ssim == null);
+    try testing.expect(root.compare.rectFits(e, .{ .x = 1, .y = 0, .width = 1, .height = 1 }));
+    try testing.expect(!root.compare.rectFits(e, .{ .x = 1, .y = 0, .width = 2, .height = 1 }));
+    try testing.expect(!root.compare.rectFits(e, .{ .x = -1, .y = 0, .width = 1, .height = 1 }));
+    try testing.expect(!root.compare.rectFits(e, .{ .x = 0, .y = 0, .width = 0, .height = 1 }));
+    var map = try root.compare.heatmap(testing.allocator, r);
+    defer map.deinit(testing.allocator);
+    try testing.expectEqual(@as(u32, 3), map.width);
+    try testing.expectEqual(@as(u8, 0), map.get(0, 0).a);
+    try testing.expect(map.get(1, 0).r > 0);
+    try testing.expectEqual(root.Rgba{ .r = 255, .g = 0, .b = 255, .a = 255 }, map.get(2, 0));
+}
+test "SSIM anti-correlated pattern preserves negative similarity" {
+    var e = try canvas(2, 1);
+    defer e.deinit(testing.allocator);
+    var a = try e.clone(testing.allocator);
+    defer a.deinit(testing.allocator);
+    const black: Rgba = .{ .r = 0, .g = 0, .b = 0, .a = 255 };
+    e.set(0, 0, black);
+    a.set(1, 0, black);
+    var r = try run(e, a, .{ .threshold = 1, .minimum_ssim = 0 });
+    defer r.deinit();
+    try testing.expect(r.ssim.?.score < -0.99);
+    try testing.expect(!r.passed);
 }

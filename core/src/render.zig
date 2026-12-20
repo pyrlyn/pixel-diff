@@ -178,6 +178,9 @@ fn drawDiffPanel(dst: Image, r: cmp.Result, ox: usize, oy: usize, style: Style) 
     };
 }
 
+/// A contour around every region, padded away from the changed pixels so they stay visible: a
+/// light outline band under a colored stroke, readable on dark and light content. The region
+/// number sits above the box, or inside the top edge when the box touches the panel's top.
 fn drawContours(dst: Image, r: cmp.Result, ox: usize, oy: usize, alpha: f32, style: Style) void {
     const clip: Clip = .{ .x0 = @intCast(ox), .y0 = @intCast(oy), .x1 = @intCast(ox + r.width), .y1 = @intCast(oy + r.height) };
     const pad: i64 = style.contour_padding + style.contour_outline_width;
@@ -234,11 +237,14 @@ pub fn composite(gpa: Allocator, r: cmp.Result, title: []const u8, style: Style)
         try std.fmt.bufPrint(&label_bufs[2], "DIFF", .{}),
     };
 
-    const panels_w = panel_count * r.width + (panel_count - 1) * style.panel_gap;
+    // Checked: a wrapped width would allocate a small image and the panels would be drawn past
+    // its end (no safety checks in ReleaseFast). Image.init then enforces image.max_pixels.
+    const math = std.math;
+    const panels_w = math.add(u32, math.mul(u32, panel_count, r.width) catch return error.ImageTooLarge, (panel_count - 1) * style.panel_gap) catch return error.ImageTooLarge;
     const text_w: u32 = @intCast(@max(font.textWidth(line1), font.textWidth(line2)) * style.text_scale);
-    const width = 2 * style.margin + @max(panels_w, text_w);
+    const width = math.add(u32, 2 * style.margin, @max(panels_w, text_w)) catch return error.ImageTooLarge;
     const header_h = header_lines * lineHeight(style.text_scale, style) + lineHeight(style.label_scale, style);
-    const height = 2 * style.margin + header_h + r.height;
+    const height = math.add(u32, 2 * style.margin + header_h, r.height) catch return error.ImageTooLarge;
 
     var out = try Image.init(gpa, width, height);
     errdefer out.deinit(gpa);

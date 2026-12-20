@@ -9,5 +9,10 @@ core/.zig-cache/
 .moon/docker/
 *.xcodeproj/xcuserdata/
 /zig-out/
+kotlin/.gradle/
+kotlin/.kotlin/
+kotlin/build/
+kotlin/pixeldiff/build/
+examples/c/zig-out/
 .obsidian/workspace*.json
 .obsidian/cache
