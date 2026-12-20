@@ -220,6 +220,7 @@ need `PIXELDIFF_LOCAL_CORE=1` until it is.
 
 ## Documentation
 
+- [docs/Home.md](docs/Home.md): index of all notes (the repository is an Obsidian vault)
 - [docs/snapshot-testing.md](docs/snapshot-testing.md): how it works, enable, disable, test, limitations
 - [docs/kotlin.md](docs/kotlin.md): Kotlin API, memory ownership, native loading, building and publishing
 - [docs/platforms.md](docs/platforms.md): supported and tested platforms

@@ -1,3 +1,10 @@
+---
+title: Snapshot testing
+tags:
+  - pixel-diff
+  - guide
+---
+
 # Snapshot testing
 
 ## How it works
@@ -13,7 +20,7 @@ image and compares it with a baseline PNG checked into the repository:
 3. Record mode or a missing baseline: the image is written as the baseline and the test passes
    (with a note). In CI (`CI=true`) a missing baseline fails instead, so a forgotten baseline is
    never silently accepted.
-4. Otherwise the Zig core compares the two images (see [algorithm.md](algorithm.md)). On a match,
+4. Otherwise the Zig core compares the two images (see [[algorithm]]). On a match,
    old artifacts for that snapshot are removed. On a mismatch, artifacts are written to
    `<project root>/build/pixeldiff/<TestClass>/<name>/` and the test fails with a message like:
 
@@ -60,7 +67,7 @@ Clients with exhaustive switches over `Outcome` or `AgentReport.Status` must han
 | `diff.html` | Interactive viewer (format `html` or `both`) |
 | `crops/region-N-{expected,actual,diff}.png` | Close-ups of the first 16 regions |
 | `result.json` | Raw core result |
-| `agent-report.json`, `agent-report.md` | Report for agents, see [agent-report.md](agent-report.md) |
+| `agent-report.json`, `agent-report.md` | Report for agents, see [[agent-report]] |
 
 `build/pixeldiff/agent-summary.{json,md}` lists all snapshots that currently have a report.
 
