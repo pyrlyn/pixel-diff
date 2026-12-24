@@ -1,6 +1,33 @@
 # Generated from ci/pipeline.cue by ci/generate.sh. Do not edit.
 version: "2.1"
 jobs:
+  lint:
+    docker:
+      - image: cimg/base:stable
+    resource_class: small
+    steps:
+      - checkout
+      - run:
+          name: Install mise v2026.12.1
+          command: |-
+            set -eu
+            tmp=$(mktemp -d)
+            trap 'rm -rf "$tmp"' EXIT
+            curl -fsSL https://github.com/jdx/mise/releases/download/v2026.12.1/mise-v2026.12.1-linux-x64.tar.gz -o "$tmp/mise.tar.gz"
+            printf "%s  %s\n" "30df70ba1573f1a904d34ca07f2004a48f7ceb134b4d4fc2b716d33bca6ccaa6" "$tmp/mise.tar.gz" | sha256sum -c -
+            mkdir -p "$HOME/.local"
+            tar -xz -C "$HOME/.local" -f "$tmp/mise.tar.gz" --strip-components=1 mise/bin/mise
+            echo 'export PATH="$HOME/.local/bin:$PATH"' >> "$BASH_ENV"
+            "$HOME/.local/bin/mise" --version
+      - run:
+          name: Install pinned tools (zig, moon)
+          command: |-
+            set -eu
+            mise trust
+            mise install zig aqua:moonrepo/moon
+      - run:
+          name: Check the Zig format and the release stamp
+          command: mise exec -- moon run core:fmt core:check-stamp
   moon:
     macos:
       xcode: 27.1.0
@@ -53,5 +80,9 @@ jobs:
 workflows:
   pipeline:
     jobs:
-      - moon
+      - lint
       - generated
+      - moon:
+          requires:
+            - lint
+            - generated
