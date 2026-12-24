@@ -209,9 +209,10 @@ see [docs/releasing.md](docs/releasing.md).
 
 ## CI
 
-CircleCI runs `moon ci` on a macOS executor (Xcode 27.1.0, `m4pro.medium`) plus a drift check of the
-generated config. The pipeline is defined in `ci/pipeline.cue`; edit it and run `ci/generate.sh`.
-The Kotlin build and the C example are not in CI yet; run them locally as above.
+CircleCI first checks the Zig format, the release stamp and the generated config on Linux, and only if
+they pass runs `moon ci` on a macOS executor (Xcode 27.1.0, `m4pro.medium`). The pipeline is defined
+in `ci/pipeline.cue`; edit it and run `ci/generate.sh`. The Kotlin build and the C example are not in CI
+yet; run them locally as above.
 
 ## Status
 
