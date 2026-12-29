@@ -1,5 +1,48 @@
 # pixel-diff
 
+## Installation
+
+The steps below are also in [docs/Status.md](docs/Status.md), which the project site uses.
+
+### Swift package or Xcode project (macOS 14+)
+
+```swift
+// Package.swift
+dependencies: [
+    .package(url: "https://github.com/pyrlyn/pixel-diff", from: "0.1.1"),
+],
+targets: [
+    .testTarget(
+        name: "AppTests",
+        dependencies: [.product(name: "PixelDiffXCTest", package: "pixel-diff")]
+    ),
+]
+```
+
+In an Xcode project: File > Add Package Dependencies, enter the URL, add `PixelDiffXCTest` to the
+test target. Consumers do not need Zig: the core ships as the prebuilt
+`CPixelDiff.xcframework.zip` asset of the GitHub Release and is verified by the checksum in
+`Package.swift`. See [snapshot testing](docs/snapshot-testing.md).
+
+### Zig
+
+```sh
+zig fetch --save git+https://github.com/pyrlyn/pixel-diff#0.1.1
+```
+
+```zig
+const pixeldiff = b.dependency("pixel_diff", .{ .target = target, .optimize = optimize });
+exe.root_module.addImport("pixeldiff", pixeldiff.module("pixeldiff"));
+// or link the C ABI static library: exe.root_module.linkLibrary(pixeldiff.artifact("pixeldiff"));
+```
+
+The root `build.zig` forwards to `core/`, so the repository root is a valid Zig package.
+
+### Kotlin
+
+The Kotlin library is not part of the 0.1.1 release. It is on `main` only and is not published to
+Maven Central; see [docs/kotlin.md](https://github.com/pyrlyn/pixel-diff/blob/main/docs/kotlin.md).
+
 Screenshot comparison for visual regression tests. A portable **Zig core** (PNG codec, comparison,
 region classification, diff rendering, reports) with a C ABI, a **Swift package** for macOS
 (wrapper, XCTest `assertSnapshot`, `pixeldiff` CLI) and a **Kotlin Multiplatform library** (JVM and
