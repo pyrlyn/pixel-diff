@@ -1,4 +1,4 @@
-# pixel-diff
+<h1><picture><source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg"><img src="assets/logo.svg" width="32" height="32" align="absmiddle" alt=""></picture> pixel-diff</h1>
 
 ## Installation
 
