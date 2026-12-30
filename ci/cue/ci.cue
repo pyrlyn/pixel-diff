@@ -12,7 +12,7 @@ import (
 
 _runners: {
 	linux: "ubuntu-latest"
-	macos: "macos-26" // Apple silicon; Intel macOS is not a test host (docs/platforms.md)
+	macos: "macos-latest" // Apple silicon (same pool as macos-15 / macos-26); Intel macOS is not a test host
 }
 
 _setUp: [
@@ -35,10 +35,10 @@ _fetchMain: {
 		"""
 }
 
-// Order: linters and the generated-file check, then Linux tests, then macOS. A failed job
-// stops the rest. A pull request starts CI once, when it is opened or marked ready for
-// review. Drafts and later pushes start nothing: comment `/ci` or `run ci` on the pull
-// request to run it for the last commit (ci-command.cue).
+// Order: linters and the generated-file check, then Linux and macOS in parallel. A failed
+// generated or lint job stops the rest. A pull request starts CI once, when it is opened
+// or marked ready for review. Drafts and later pushes start nothing: comment `/ci` or
+// `run ci` on the pull request to run it for the last commit (ci-command.cue).
 //
 // Mapping from the former CircleCI jobs:
 //   lint      -> lint
@@ -108,10 +108,10 @@ workflows: ci: {
 			]
 		}
 		macos: {
-			name:              "macos"
-			needs:             ["linux"]
+			name: "macos"
+			needs: ["generated", "lint"]
 			"runs-on":         _runners.macos
-			"timeout-minutes": 60
+			"timeout-minutes": 180
 			steps: [
 				for s in _setUp {s},
 				{

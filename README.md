@@ -255,11 +255,11 @@ see [docs/releasing.md](docs/releasing.md).
 ## CI
 
 GitHub Actions checks the generated workflows, the Zig format and the release stamp on Linux, then
-runs the Zig tests and Kotlin JVM tests, then the CI-enabled Moon tasks on `macos-26` (Swift tests,
-XCFramework, release zip verify, CLI). A pull request starts CI when it is opened, reopened or marked
-ready for review; later pushes do not. Comment `/ci` on the pull request to run it again. Edit
-`ci/cue/*.cue` and run `bash ci/cue/gen.sh`. The C example and Kotlin/Native Linux tests are not in
-CI yet; run them locally as above. See [docs/CI.md](docs/CI.md).
+runs the Zig tests and Kotlin JVM tests on Linux in parallel with the CI-enabled Moon tasks on
+`macos-latest` (Swift tests, XCFramework, release zip verify, CLI). A pull request starts CI when it
+is opened, reopened or marked ready for review; later pushes do not. Comment `/ci` on the pull
+request to run it again. Edit `ci/cue/*.cue` and run `bash ci/cue/gen.sh`. The C example and
+Kotlin/Native Linux tests are not in CI yet; run them locally as above. See [docs/CI.md](docs/CI.md).
 
 ## Status
 

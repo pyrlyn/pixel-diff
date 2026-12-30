@@ -5,7 +5,7 @@ binaries are produced and shipped but no test has run on that platform yet.
 
 | Component | Platform | Status | Evidence |
 |-----------|----------|--------|----------|
-| Zig core | macOS arm64 | tested | `moon run core:test` on GitHub Actions `macos-26` |
+| Zig core | macOS arm64 | tested | `moon run core:test` on GitHub Actions `macos-latest` |
 | Zig core | Linux x86_64 | tested | `moon run core:lib core:test` on GitHub Actions `ubuntu-latest` |
 | Swift package, XCTest helpers, CLI | macOS 14+ universal (arm64 + x86_64) | tested on arm64 | `moon run swift:test` |
 | Kotlin/JVM (Java 17+) | macOS arm64 | tested | `./gradlew jvmTest` |

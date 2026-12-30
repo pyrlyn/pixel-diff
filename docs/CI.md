@@ -20,15 +20,15 @@ at the commit in [`ci/cue/revision`](../ci/cue/revision). `bash ci/cue/gen.sh` w
 [`.github/workflows/ci-command.yml`](../.github/workflows/ci-command.yml). The `generated` job
 fails when those files differ from the CUE.
 
-Jobs, in order. A later stage needs every job of the one before it. A failed `lint` or
-`generated` job cancels the rest of the run.
+Jobs, in order. `linux` and `macos` start together after `generated` and `lint`. A failed
+`lint` or `generated` job cancels the rest of the run.
 
 | Stage | Job | Runner | What it runs |
 |-------|-----|--------|--------------|
 | 1 | `generated` | `ubuntu-latest` | `bash ci/cue/gen.sh check` |
 | 1 | `lint` | `ubuntu-latest` | `moon run core:fmt core:check-stamp` |
 | 2 | `linux` | `ubuntu-latest` | `moon run core:lib core:test`, then `./gradlew jvmTest` |
-| 3 | `macos` | `macos-26` | every CI-enabled Moon task: format, stamp, lib, tests, XCFramework, release zip verify, `swift test`, CLI release build |
+| 2 | `macos` | `macos-latest` | every CI-enabled Moon task: format, stamp, lib, tests, XCFramework, release zip verify, `swift test`, CLI release build |
 | — | `manual-result` | `ubuntu-latest` | copies a `workflow_dispatch` result onto the commit (GitHub does not count dispatched runs on a pull request) |
 
 Toolchains (Zig, Moon, CUE) come from [`mise.toml`](../mise.toml) via `jdx/mise-action`. The
@@ -90,9 +90,12 @@ On a pull request, `/ci` starts the same workflow GitHub would have started at o
 
 ## Limitations
 
-- **Swift, the XCFramework and `core:release-verify` run only on `macos-26`.** GitHub-hosted
-  macOS images are Apple silicon. Intel macOS is not a test host ([[platforms]]).
-- **Xcode is whatever `macos-26` ships**, not the CircleCI pin `27.1.0`. The job prints
+- **Swift, the XCFramework and `core:release-verify` run only on `macos-latest`.** GitHub-hosted
+  macOS images are Apple silicon (`macos-latest` currently aliases the same arm64 pool as
+  `macos-15` / `macos-26`). Intel macOS is not a test host ([[platforms]]). The job waits up
+  to 180 minutes including queue time; GitHub macOS runners can sit in queue for a long time
+  at peak demand (the first `macos-26` attempt here was cancelled after an hour still queued).
+- **Xcode is whatever `macos-latest` ships**, not the CircleCI pin `27.1.0`. The job prints
   `xcodebuild -version`.
 - **Kotlin/Native Linux tests and `scripts/kotlin-linux-test.sh` are not in CI.** They need
   Colima or another Docker host. `macosArm64Test` is not in CI either; run it locally on a

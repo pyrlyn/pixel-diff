@@ -15,7 +15,7 @@ tags:
 | Moon | 2.6.10 | [mise.toml](../mise.toml) |
 | CUE | 0.18.1 | [mise.toml](../mise.toml) |
 | Swift | tools version 6.0, macOS 14 deployment target | [Package.swift](../Package.swift) |
-| Xcode | image default on `macos-26` | [[CI]] |
+| Xcode | image default on `macos-latest` | [[CI]] |
 
 `mise install` installs Zig, Moon and CUE for this repository only. Swift, `xcodebuild` and `lipo`
 come from Xcode. The helper scripts in [scripts/](../scripts) need `python3` (standard library

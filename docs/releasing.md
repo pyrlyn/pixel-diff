@@ -80,6 +80,6 @@ and build the core from source, so they need nothing from the release asset.
 ## CI
 
 GitHub Actions runs format, the release stamp, the generated-workflow check and the Zig tests
-on Linux, then the CI-enabled Moon tasks (including `core:release-verify`) on `macos-26`. The
-pipeline is defined in [`ci/cue/`](../ci/cue/); see [[CI]]. Publishing the GitHub Release asset
-is still a manual `gh release create` after the tag, not a workflow job.
+on Linux, in parallel with the CI-enabled Moon tasks (including `core:release-verify`) on
+`macos-latest`. The pipeline is defined in [`ci/cue/`](../ci/cue/); see [[CI]]. Publishing the
+GitHub Release asset is still a manual `gh release create` after the tag, not a workflow job.
