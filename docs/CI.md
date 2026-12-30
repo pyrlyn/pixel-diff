@@ -43,6 +43,9 @@ manual, see [[releasing]].
 the XCFramework when a change only touches CI or docs, which hides whether the GitHub-hosted
 macOS image can still build the package.
 
+Moon still resolves the default branch (`main`) for VCS. Pull-request checkouts are detached,
+so each Moon job fetches `origin/main` and creates a local `main` ref before it runs.
+
 ## How to enable and disable
 
 CI starts by itself when:

@@ -16,9 +16,24 @@ _runners: {
 }
 
 _setUp: [
-	shared.#Checkout & {with: "persist-credentials": false},
+	shared.#Checkout & {with: {
+		"persist-credentials": false
+		"fetch-depth":         0
+	}},
 	shared.#MiseInstall,
 ]
+
+// Moon's default branch is `main` (.moon/workspace.yml). A GitHub pull_request checkout
+// is detached at the merge commit and has no `main` ref, so `moon run` fails with
+// `fatal: ambiguous argument 'main'`. CircleCI fetched this too.
+_fetchMain: {
+	name: "Fetch main"
+	run: """
+		set -eu
+		git fetch --no-tags origin main:refs/remotes/origin/main
+		git rev-parse --verify main >/dev/null 2>&1 || git branch main origin/main
+		"""
+}
 
 // Order: linters and the generated-file check, then Linux tests, then macOS. A failed job
 // stops the rest. A pull request starts CI once, when it is opened or marked ready for
@@ -56,6 +71,7 @@ workflows: ci: {
 			permissions:       pipeline.#StopPermissions
 			steps: [
 				for s in _setUp {s},
+				_fetchMain,
 				{
 					name: "Check the Zig format and the release stamp"
 					run:  "mise exec -- moon run core:fmt core:check-stamp"
@@ -70,6 +86,7 @@ workflows: ci: {
 			"timeout-minutes": 30
 			steps: [
 				for s in _setUp {s},
+				_fetchMain,
 				{
 					name: "Zig library and tests"
 					run:  "mise exec -- moon run core:lib core:test"
@@ -101,12 +118,7 @@ workflows: ci: {
 					name: "Xcode version"
 					run:  "xcodebuild -version"
 				},
-				// moon compares against the default branch when deciding what is affected;
-				// the tasks below always run, so this is only a fallback for Moon's VCS.
-				{
-					name: "Fetch main"
-					run:  "git fetch origin main:refs/remotes/origin/main || true"
-				},
+				_fetchMain,
 				{
 					name: "CI-enabled Moon tasks"
 					run:  "mise exec -- moon run core:fmt core:check-stamp core:lib core:test core:build core:release-verify swift:test swift:cli"

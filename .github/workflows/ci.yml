@@ -50,9 +50,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           version: "2026.12.15"
+      - name: Fetch main
+        run: |-
+          set -eu
+          git fetch --no-tags origin main:refs/remotes/origin/main
+          git rev-parse --verify main >/dev/null 2>&1 || git branch main origin/main
       - name: Check the Zig format and the release stamp
         run: mise exec -- moon run core:fmt core:check-stamp
       - if: failure()
@@ -68,9 +74,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           version: "2026.12.15"
+      - name: Fetch main
+        run: |-
+          set -eu
+          git fetch --no-tags origin main:refs/remotes/origin/main
+          git rev-parse --verify main >/dev/null 2>&1 || git branch main origin/main
       - name: Zig library and tests
         run: mise exec -- moon run core:lib core:test
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -90,13 +102,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           version: "2026.12.15"
       - name: Xcode version
         run: xcodebuild -version
       - name: Fetch main
-        run: git fetch origin main:refs/remotes/origin/main || true
+        run: |-
+          set -eu
+          git fetch --no-tags origin main:refs/remotes/origin/main
+          git rev-parse --verify main >/dev/null 2>&1 || git branch main origin/main
       - name: CI-enabled Moon tasks
         run: mise exec -- moon run core:fmt core:check-stamp core:lib core:test core:build core:release-verify swift:test swift:cli
   manual-result:
