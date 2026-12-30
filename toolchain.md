@@ -5,10 +5,10 @@
 | Program | How to install | Why here | Source |
 | --- | --- | --- | --- |
 | Zig 0.17.1 | mise (`mise.toml`) | Builds and tests the core; cross-compiles the native libraries for Swift, Kotlin and the C example | https://github.com/ziglang/zig |
-| Moon 2.6.1 | mise (`mise.toml`) | Task runner for the core and the Swift package | https://github.com/moonrepo/moon |
-| CUE 0.18.0 | mise (`mise.toml`) | Generates the CircleCI config from `ci/pipeline.cue` | https://github.com/cue-lang/cue |
-| mise | system (pinned in `ci/pipeline.cue` for CI) | Installs the pinned tools | https://github.com/jdx/mise |
-| Xcode 27.1 (Swift, xcodebuild) | Mac App Store / Apple Developer | Swift package, XCFramework | https://developer.apple.com/xcode/ |
+| Moon 2.6.10 | mise (`mise.toml`) | Task runner for the core and the Swift package | https://github.com/moonrepo/moon |
+| CUE 0.18.1 | mise (`mise.toml`) | Generates GitHub Actions workflows from `ci/cue` | https://github.com/cue-lang/cue |
+| mise | system (mise-action pins the binary in CI) | Installs the pinned tools | https://github.com/jdx/mise |
+| Xcode (Swift, xcodebuild) | Mac App Store / Apple Developer; GitHub-hosted `macos-26` in CI | Swift package, XCFramework | https://developer.apple.com/xcode/ |
 | JDK 21 (Temurin) | mise, global (`mise use -g java@temurin-21`) | Gradle toolchain for the Kotlin build; the library targets Java 17 | https://github.com/adoptium/temurin-build |
 | Gradle 9.9.3 | wrapper (`kotlin/gradlew`, checksum pinned) | Kotlin build | https://github.com/gradle/gradle |
 | Kotlin/Native 2.5.0 | downloaded by the Kotlin Gradle plugin | Kotlin/Native compiler and cinterop | https://github.com/JetBrains/kotlin |

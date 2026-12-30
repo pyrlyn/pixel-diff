@@ -53,6 +53,14 @@ class JvmTest {
     }
 
     @Test
+    fun jniLibraryLoadsOnThisHost() {
+        // Regression: Zig 0.17 compiling pixeldiff_jni.c with -Werror failed on Ubuntu hosts
+        // that have both gcc-13 and gcc-14 (-Wgcc-install-dir-libstdcxx). Loading the library
+        // is the proof the JNI shared object linked.
+        assertTrue(PixelDiff.version.isNotEmpty())
+    }
+
+    @Test
     fun platformNames() {
         assertEquals("macos-aarch64", NativeLoader.platform("Mac OS X", "aarch64"))
         assertEquals("linux-x86_64", NativeLoader.platform("Linux", "amd64"))

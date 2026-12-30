@@ -1,5 +1,7 @@
 <h1><picture><source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg"><img src="assets/logo.svg" width="32" height="32" align="absmiddle" alt=""></picture> pixel-diff</h1>
 
+[![CI](https://github.com/pyrlyn/pixel-diff/actions/workflows/ci.yml/badge.svg)](https://github.com/pyrlyn/pixel-diff/actions/workflows/ci.yml)
+
 ## Installation
 
 The steps below are also in [docs/Status.md](docs/Status.md), which the project site uses.
@@ -81,7 +83,7 @@ input; the shared fixtures in `fixtures/` check that.
 | `examples/c/` | A complete C program on the C ABI, built and checked with `zig build test` |
 | `release/` | Source stamp that ties the release checksum in `Package.swift` to `core/` |
 | `LICENSE` | Apache License 2.0 |
-| `ci/`, `.circleci/` | CI pipeline (CUE source, generator, drift check, generated CircleCI config) |
+| `ci/cue/`, `.github/workflows/` | CI in CUE and generated GitHub Actions workflows (leave `website.yml` alone) |
 | `build.zig`, `build.zig.zon` | Root Zig package that forwards to `core/` (for `zig fetch`) |
 | `scripts/` | XCFramework build, release packaging and checks, sample images, benchmark |
 | `docs/` | Architecture, C ABI, Kotlin, platforms, algorithm, snapshot testing, agent report, releasing, troubleshooting |
@@ -235,7 +237,7 @@ mise exec -- moon run core:bench -- expected.png actual.png  # stage timings
 scripts/kotlin-linux-test.sh arm64  # Kotlin/Native and JVM tests in Linux containers (Colima)
 (cd examples/c && mise exec -- zig build test)               # C example on the shared fixtures
 scripts/bench.sh                   # 2560x1600 end-to-end CLI timings
-ci/generate.sh && ci/check.sh      # regenerate / verify .circleci/config.yml from ci/pipeline.cue
+bash ci/cue/gen.sh && bash ci/cue/gen.sh check  # regenerate / verify GitHub Actions YAML from ci/cue
 ```
 
 Package.swift normally downloads the prebuilt core from the GitHub Release. To build against the
@@ -252,10 +254,12 @@ see [docs/releasing.md](docs/releasing.md).
 
 ## CI
 
-CircleCI first checks the Zig format, the release stamp and the generated config on Linux, and only if
-they pass runs `moon ci` on a macOS executor (Xcode 27.1.0, `m4pro.medium`). The pipeline is defined
-in `ci/pipeline.cue`; edit it and run `ci/generate.sh`. The Kotlin build and the C example are not in CI
-yet; run them locally as above.
+GitHub Actions checks the generated workflows, the Zig format and the release stamp on Linux, then
+runs the Zig tests and Kotlin JVM tests, then the CI-enabled Moon tasks on `macos-26` (Swift tests,
+XCFramework, release zip verify, CLI). A pull request starts CI when it is opened, reopened or marked
+ready for review; later pushes do not. Comment `/ci` on the pull request to run it again. Edit
+`ci/cue/*.cue` and run `bash ci/cue/gen.sh`. The C example and Kotlin/Native Linux tests are not in
+CI yet; run them locally as above. See [docs/CI.md](docs/CI.md).
 
 ## Status
 
@@ -265,6 +269,7 @@ need `PIXELDIFF_LOCAL_CORE=1` until it is.
 ## Documentation
 
 - [docs/Home.md](docs/Home.md): index of all notes (the repository is an Obsidian vault)
+- [docs/CI.md](docs/CI.md): GitHub Actions, how to enable and disable it, how to test, limitations
 - [docs/snapshot-testing.md](docs/snapshot-testing.md): how it works, enable, disable, test, limitations
 - [docs/kotlin.md](docs/kotlin.md): Kotlin API, memory ownership, native loading, building and publishing
 - [docs/platforms.md](docs/platforms.md): supported and tested platforms

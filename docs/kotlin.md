@@ -188,5 +188,11 @@ mise exec -- ./gradlew --write-verification-metadata sha256 jvmTest macosArm64Te
 The version comes from `pixeldiff.version` in `kotlin/gradle.properties`. Keep it equal to the core
 version (`PixelDiff.version`, `coreVersion` in `Package.swift`) when you release.
 
-Linux checks run in Docker on Colima (arm64 VM) with the libraries cross-compiled on the host;
-[platforms.md](platforms.md) has the exact commands.
+`jvmTest` also runs in GitHub Actions on `ubuntu-latest` ([[CI]]). Linux hosts with more than
+one GCC (Ubuntu 24.04: gcc-13 and gcc-14) need
+`-Wno-gcc-install-dir-libstdcxx` on the JNI C flags, or Zig 0.17's Clang turns that host
+diagnostic into a failed `-Werror` build.
+
+Linux Kotlin/Native checks run in Docker on Colima (arm64 VM) with the libraries cross-compiled
+on the host; [platforms.md](platforms.md) has the exact commands. Those container runs are not
+in CI.

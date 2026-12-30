@@ -34,7 +34,8 @@ for macOS (library, XCTest helper, `pixeldiff` CLI). This note is the map of the
 
 ## Working on the repository
 
-- [[Build]]: pinned tools, Moon tasks, tests, formatting, CI.
+- [[Build]]: pinned tools, Moon tasks, tests, formatting.
+- [[CI]]: GitHub Actions, how to enable and disable it, how to test the CUE, limitations.
 - [[releasing|Releasing]]: the XCFramework release asset, checksum and tagging.
 
 ## Root files
