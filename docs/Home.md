@@ -15,6 +15,7 @@ for macOS (library, XCTest helper, `pixeldiff` CLI). This note is the map of the
 ## Start here
 
 - [[Overview]]: what the project is, what it ships today, its limits.
+- [[remaining-work|Remaining work]]: what is left to do, by priority.
 - [[Usage]]: the Swift package, the `pixeldiff` CLI, the Zig module and the C API.
 - [[snapshot-testing|Snapshot testing]]: `assertSnapshot`, baselines, artifacts, environment
   variables, limitations.
