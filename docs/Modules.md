@@ -37,7 +37,7 @@ The build defines two artifacts from the same sources:
 | `root.zig` | Public Zig API: re-exports the modules and types below | `comparePng`, `renderDiffPng`, `OutputFormat` (`parse`, `resolve`), `version` |
 | `c_api.zig` | C ABI exports declared in [core/include/pixeldiff.h](../core/include/pixeldiff.h) | `pd_compare`, `pd_image_*`, `pd_result_*`, `pd_buffer_free` |
 | `image.zig` | RGBA8 image buffer shared by every part of the core | `Image`, `Rgba` |
-| `png.zig` | PNG codec on `std.compress.flate`. Decodes every standard color type and bit depth, palettes, tRNS and Adam7; encodes non-interlaced RGBA8 with no ancillary chunks | `decode`, `encode`, `Level` |
+| `png.zig` | PNG codec on `std.compress.flate`. Decodes every standard color type and bit depth, palettes, tRNS and Adam7; refuses unknown critical chunks and PLTE after tRNS or IDAT; encodes non-interlaced RGBA8 with no ancillary chunks | `decode`, `encode`, `Level` |
 | `color.zig` | YIQ pixel delta, luma, sRGB to Lab, CIE76 deltaE | `delta`, `maxDeltaFor`, `toLab`, `deltaE` |
 | `compare.zig` | Per-pixel classes, anti-aliasing test, clustering, region classification | `compare`, `Options`, `Result`, `Region`, `Kind`, `Reason` |
 | `render.zig` | The Expected, Actual and Diff composite, the overlay used by the HTML viewer, region crops | `composite`, `diffPanel`, `overlay`, `crop`, `Style` |
