@@ -1,8 +1,9 @@
 //! Minimal PNG codec built on the Zig standard library (zlib via std.compress.flate).
 //!
 //! Decoding supports every standard color type and bit depth, palettes, tRNS
-//! transparency and Adam7 interlacing; ancillary chunks (including color
-//! profiles) are ignored. Encoding always writes non-interlaced RGBA8 with no
+//! transparency and Adam7 interlacing; other ancillary chunks (including color
+//! profiles) are ignored. Unknown critical chunks, tRNS before PLTE and PLTE after
+//! the first IDAT are refused, as the PNG specification requires. Encoding always writes non-interlaced RGBA8 with no
 //! ancillary chunks, so the output is deterministic for a given input.
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -22,6 +23,9 @@ const eight_bit = 8;
 const palette_entry_size = 3;
 const max_palette_entries = 256;
 const filter_type_size = 1;
+/// Bit 5 of the first type byte (its letter case) marks an ancillary chunk, one that a
+/// decoder may skip when it does not know it.
+const ancillary_bit: u8 = 0x20;
 /// Refuse images whose decoded RGBA buffer would exceed this many pixels (16k x 16k).
 pub const max_pixels: usize = img.max_pixels;
 
@@ -112,8 +116,10 @@ pub fn decode(gpa: Allocator, data: []const u8) DecodeError!Image {
     var palette: [max_palette_entries]img.Rgba = undefined;
     var palette_len: usize = 0;
     var trns_key: ?[3]u16 = null;
+    var seen_trns = false;
     var idat: std.ArrayList(u8) = .empty;
     defer idat.deinit(gpa);
+    var seen_idat = false;
     var seen_end = false;
 
     while (!seen_end) {
@@ -140,6 +146,8 @@ pub fn decode(gpa: Allocator, data: []const u8) DecodeError!Image {
             header = h;
         } else if (std.mem.eql(u8, kind, "PLTE")) {
             if (len % palette_entry_size != 0 or len / palette_entry_size > max_palette_entries) return error.InvalidChunk;
+            // PLTE must come before tRNS and the first IDAT.
+            if (seen_trns or seen_idat) return error.InvalidChunk;
             palette_len = len / palette_entry_size;
             for (0..palette_len) |i| {
                 const e = body[i * palette_entry_size ..];
@@ -147,6 +155,7 @@ pub fn decode(gpa: Allocator, data: []const u8) DecodeError!Image {
             }
         } else if (std.mem.eql(u8, kind, "tRNS")) {
             const h = header orelse return error.MissingHeader;
+            seen_trns = true;
             switch (h.color_type) {
                 .indexed => for (body, 0..) |a, i| {
                     if (i < palette_len) palette[i].a = a;
@@ -161,9 +170,12 @@ pub fn decode(gpa: Allocator, data: []const u8) DecodeError!Image {
                 else => {},
             }
         } else if (std.mem.eql(u8, kind, "IDAT")) {
+            seen_idat = true;
             try idat.appendSlice(gpa, body);
         } else if (std.mem.eql(u8, kind, "IEND")) {
             seen_end = true;
+        } else if (kind[0] & ancillary_bit == 0) {
+            return error.UnsupportedFormat;
         }
     }
 
@@ -610,4 +622,68 @@ test "decodes Adam7 interlaced RGB matching the non-interlaced image" {
     var ib = try decode(gpa, b);
     defer ib.deinit(gpa);
     try testing.expectEqualSlices(u8, ia.pixels, ib.pixels);
+}
+
+const TestChunk = struct { kind: *const [chunk_type_size]u8, body: []const u8 };
+
+/// Copies `png` with `extra` inserted before its first chunk of type `before`.
+fn insertChunks(gpa: Allocator, png: []const u8, before: []const u8, extra: []const TestChunk) ![]u8 {
+    var pos: usize = signature.len;
+    while (!std.mem.eql(u8, png[pos + chunk_length_size ..][0..chunk_type_size], before)) {
+        pos += chunk_length_size + chunk_type_size + readU32(png[pos..]) + chunk_crc_size;
+    }
+    var out: std.Io.Writer.Allocating = .init(gpa);
+    defer out.deinit();
+    try out.writer.writeAll(png[0..pos]);
+    for (extra) |chunk| try writeChunk(&out.writer, chunk.kind, chunk.body);
+    try out.writer.writeAll(png[pos..]);
+    return out.toOwnedSlice();
+}
+
+/// Decodes `png` with `extra` inserted before the first chunk of type `before`.
+fn decodeWith(gpa: Allocator, png: []const u8, before: []const u8, extra: []const TestChunk) !Image {
+    const bytes = try insertChunks(gpa, png, before, extra);
+    defer gpa.free(bytes);
+    return decode(gpa, bytes);
+}
+
+test "unknown critical chunks are refused and unknown ancillary chunks are skipped" {
+    const gpa = testing.allocator;
+    const scan = [_]u8{ 0, 0x42 };
+    const plain = try buildPng(gpa, 1, 1, eight_bit, .grayscale, interlace_none, &scan, null);
+    defer gpa.free(plain);
+    for ([_][]const u8{ "IHDR", "IDAT", "IEND" }) |before| {
+        // Only the case of the first letter makes a chunk critical.
+        try testing.expectError(error.UnsupportedFormat, decodeWith(gpa, plain, before, &.{.{ .kind = "CgBI", .body = "abcd" }}));
+        try testing.expectError(error.UnsupportedFormat, decodeWith(gpa, plain, before, &.{.{ .kind = "Zzzz", .body = "" }}));
+        var image = try decodeWith(gpa, plain, before, &.{ .{ .kind = "zZZZ", .body = "abcd" }, .{ .kind = "tEXt", .body = "k\x00v" } });
+        defer image.deinit(gpa);
+        try testing.expectEqual(img.Rgba{ .r = 0x42, .g = 0x42, .b = 0x42, .a = img.opaque_alpha }, image.get(0, 0));
+    }
+}
+
+test "the palette comes before transparency and image data" {
+    const gpa = testing.allocator;
+    const scan = [_]u8{ 0, 0 };
+    const palette = [_]u8{ 1, 2, 3 };
+    const plte: TestChunk = .{ .kind = "PLTE", .body = &palette };
+    const trns: TestChunk = .{ .kind = "tRNS", .body = &.{7} };
+    const indexed = try buildPng(gpa, 1, 1, eight_bit, .indexed, interlace_none, &scan, null);
+    defer gpa.free(indexed);
+
+    var image = try decodeWith(gpa, indexed, "IDAT", &.{ plte, trns });
+    defer image.deinit(gpa);
+    try testing.expectEqual(img.Rgba{ .r = 1, .g = 2, .b = 3, .a = 7 }, image.get(0, 0));
+    try testing.expectError(error.InvalidChunk, decodeWith(gpa, indexed, "IDAT", &.{ trns, plte }));
+    try testing.expectError(error.InvalidChunk, decodeWith(gpa, indexed, "IEND", &.{plte}));
+
+    // A truecolor image may carry a suggested palette; the same order applies.
+    const rgb = try buildPng(gpa, 1, 1, eight_bit, .truecolor, interlace_none, &.{ 0, 1, 2, 3 }, null);
+    defer gpa.free(rgb);
+    const key: TestChunk = .{ .kind = "tRNS", .body = &.{ 0, 1, 0, 2, 0, 3 } };
+    var keyed = try decodeWith(gpa, rgb, "IDAT", &.{ plte, key });
+    defer keyed.deinit(gpa);
+    try testing.expectEqual(@as(u8, 0), keyed.get(0, 0).a);
+    try testing.expectError(error.InvalidChunk, decodeWith(gpa, rgb, "IDAT", &.{ key, plte }));
+    try testing.expectError(error.InvalidChunk, decodeWith(gpa, rgb, "IEND", &.{plte}));
 }
