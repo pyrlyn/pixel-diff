@@ -77,9 +77,9 @@ The same sources and Zig version give the same bytes on any Mac. The printed che
 Zig consumers fetch the repository by Git URL (`zig fetch --save git+https://github.com/pyrlyn/pixel-diff#<tag>`)
 and build the core from source, so they need nothing from the release asset.
 
-## CI project
+## CI
 
-CircleCI runs from `.circleci/config.yml` (generated from `ci/pipeline.cue`). The repository must be
-set up once as a CircleCI project in the `pyrlyn` organization (GitHub App); after that every push
-runs the format, release stamp and generated-files checks on Linux, then `moon ci` on macOS (Xcode
-27.1.0, `m4pro.medium`).
+GitHub Actions runs format, the release stamp, the generated-workflow check and the Zig tests
+on Linux, in parallel with the CI-enabled Moon tasks (including `core:release-verify`) on
+`macos-latest`. The pipeline is defined in [`ci/cue/`](../ci/cue/); see [[CI]]. Publishing the
+GitHub Release asset is still a manual `gh release create` after the tag, not a workflow job.

@@ -27,7 +27,7 @@ library. A Swift package for macOS 14+ wraps it and adds an XCTest `assertSnapsh
 | `kotlin/` | Kotlin Multiplatform binding: cinterop on Kotlin/Native, JNI on the JVM |
 | `fixtures/` | Fixtures shared by the Swift, Kotlin and C tests |
 | `scripts/`, `release/` | XCFramework build, release packaging and the source stamp |
-| `ci/`, `.circleci/` | CI pipeline in CUE and the generated CircleCI config |
+| `ci/cue/`, `.github/workflows/` | CI in CUE (`ci/cue`) and generated GitHub Actions workflows |
 | `docs/` | Documentation vault |
 
 ## Documentation
@@ -58,4 +58,5 @@ mise exec -- moon run :test                                   # core + Swift
 scripts/kotlin-linux-test.sh arm64                            # Kotlin on Linux (Colima)
 (cd examples/c && mise exec -- zig build test)                # C example
 mise exec -- moon run core:fmt core:check-stamp core:release-verify
+bash ci/cue/gen.sh check                                      # generated GitHub Actions YAML
 ```

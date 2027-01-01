@@ -123,6 +123,6 @@ of `ExampleSnapshotTests`; both folders are excluded from the test target's sour
 
 ## CI definition
 
-[ci/pipeline.cue](../ci/pipeline.cue) is the source of the pipeline.
-[ci/generate.sh](../ci/generate.sh) renders it to `.circleci/config.yml` and
-[ci/check.sh](../ci/check.sh) verifies that the checked-in file is current. See [[Build#CI]].
+[`ci/cue/`](../ci/cue/) is the source of the GitHub Actions workflows. `bash ci/cue/gen.sh`
+writes `.github/workflows/ci.yml` and `ci-command.yml` from that package and
+[pyrlyn/ci](https://github.com/pyrlyn/ci). The website workflow is hand-written. See [[CI]].

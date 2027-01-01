@@ -5,11 +5,12 @@ binaries are produced and shipped but no test has run on that platform yet.
 
 | Component | Platform | Status | Evidence |
 |-----------|----------|--------|----------|
-| Zig core | macOS arm64 | tested | `moon run core:test` |
+| Zig core | macOS arm64 | tested | `moon run core:test` on GitHub Actions `macos-latest` |
+| Zig core | Linux x86_64 | tested | `moon run core:lib core:test` on GitHub Actions `ubuntu-latest` |
 | Swift package, XCTest helpers, CLI | macOS 14+ universal (arm64 + x86_64) | tested on arm64 | `moon run swift:test` |
 | Kotlin/JVM (Java 17+) | macOS arm64 | tested | `./gradlew jvmTest` |
 | Kotlin/JVM (Java 17+) | Linux arm64, glibc 2.17+ | linked, not re-executed | JNI library built; Colima was stopped, so `scripts/kotlin-linux-test.sh arm64` did not run |
-| Kotlin/JVM (Java 17+) | Linux x86_64, glibc 2.17+ | linked, not re-executed | JNI library built; Colima was stopped, so `scripts/kotlin-linux-test.sh amd64` did not run |
+| Kotlin/JVM (Java 17+) | Linux x86_64, glibc 2.17+ | tested | `./gradlew jvmTest` on GitHub Actions `ubuntu-latest` |
 | Kotlin/Native `macosArm64` | macOS 11+ arm64 | tested | `./gradlew macosArm64Test` |
 | Kotlin/Native `linuxArm64` | Linux arm64, glibc 2.17+ | linked, not re-executed | `./gradlew linkDebugTestLinuxArm64`; the binary was not run |
 | Kotlin/Native `linuxX64` | Linux x86_64, glibc 2.17+ | linked, not re-executed | `./gradlew linkDebugTestLinuxX64`; the binary was not run |

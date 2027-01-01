@@ -59,4 +59,5 @@ Swift test suites (see [[Build#Tests]]).
 > portable, but the repository packages it only for macOS. Other limits (8-bit sRGB only,
 > OS-dependent rendering, heuristic classification) are listed in [[snapshot-testing#Limitations]].
 
-The repository has no third-party dependencies and does not depend on other pyrlyn repositories.
+The library has no third-party runtime dependencies. CI reuses the shared CUE module
+[pyrlyn/ci](https://github.com/pyrlyn/ci); see [[CI]].

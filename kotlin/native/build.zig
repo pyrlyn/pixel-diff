@@ -51,9 +51,16 @@ pub fn build(b: *std.Build) void {
     // kotlin/native/include/win32 instead; the shim still only moves integers and pointers.
     jni_mod.addSystemIncludePath(.{ .cwd_relative = jni_include.? });
     jni_mod.addSystemIncludePath(.{ .cwd_relative = jni_md_include.? });
+    // Linux hosts with more than one GCC (Ubuntu 24.04: gcc-13 and gcc-14) make Clang emit
+    // -Wgcc-install-dir-libstdcxx. -Werror would turn that host diagnostic into a failed JNI
+    // build. The flag is Linux-only: other Clang toolchains reject the unknown warning group.
+    const jni_cflags: []const []const u8 = if (target.result.os.tag == .linux)
+        &.{ "-std=c11", "-Wall", "-Wextra", "-Werror", "-fvisibility=hidden", "-Wno-gcc-install-dir-libstdcxx" }
+    else
+        &.{ "-std=c11", "-Wall", "-Wextra", "-Werror", "-fvisibility=hidden" };
     jni_mod.addCSourceFile(.{
         .file = b.path("pixeldiff_jni.c"),
-        .flags = &.{ "-std=c11", "-Wall", "-Wextra", "-Werror", "-fvisibility=hidden" },
+        .flags = jni_cflags,
     });
     const jni_lib = b.addLibrary(.{ .name = "pixeldiff_jni", .linkage = .dynamic, .root_module = jni_mod });
     jni_step.dependOn(&b.addInstallArtifact(jni_lib, .{}).step);

@@ -12,10 +12,10 @@ tags:
 | Tool | Version | Where it is pinned |
 |------|---------|--------------------|
 | Zig | 0.17.1 | [mise.toml](../mise.toml); `minimum_zig_version` in both `build.zig.zon` files |
-| Moon | 2.6.1 | [mise.toml](../mise.toml) |
-| CUE | 0.18.0 | [mise.toml](../mise.toml); `_cueVersion` in [ci/pipeline.cue](../ci/pipeline.cue) |
+| Moon | 2.6.10 | [mise.toml](../mise.toml) |
+| CUE | 0.18.1 | [mise.toml](../mise.toml) |
 | Swift | tools version 6.0, macOS 14 deployment target | [Package.swift](../Package.swift) |
-| Xcode | 27.1.0 in CI | [ci/pipeline.cue](../ci/pipeline.cue) |
+| Xcode | image default on `macos-latest` | [[CI]] |
 
 `mise install` installs Zig, Moon and CUE for this repository only. Swift, `xcodebuild` and `lipo`
 come from Xcode. The helper scripts in [scripts/](../scripts) need `python3` (standard library
@@ -90,19 +90,15 @@ PIXELDIFF_LOCAL_CORE=1 xcodebuild test -scheme PixelDiff-Package -destination pl
 
 ## CI
 
-CircleCI runs [.circleci/config.yml](../.circleci/config.yml), which is generated from
-[ci/pipeline.cue](../ci/pipeline.cue). The workflow has two jobs:
+GitHub Actions, generated from [`ci/cue/`](../ci/cue/). How it starts, how to re-run it, how
+to check the CUE, and what it does not cover: [[CI]].
 
-| Job | Executor | What it runs |
-|-----|----------|--------------|
-| `moon` | macOS, Xcode 27.1.0, `m4pro.medium` | installs mise (pinned, SHA-256 verified), `mise install`, then `mise exec -- moon ci` |
-| `generated` | Docker `cimg/base:stable` | installs CUE (pinned, SHA-256 verified), then `ci/check.sh` |
+```sh
+bash ci/cue/gen.sh          # write .github/workflows/ci.yml and ci-command.yml
+bash ci/cue/gen.sh check    # fail when they differ from the CUE
+```
 
-`moon ci` runs every CI-enabled task affected by the change. `ci/check.sh` fails when
-`.circleci/config.yml` differs from what `ci/pipeline.cue` renders.
-
-> [!warning] Do not edit `.circleci/config.yml` by hand
-> Edit `ci/pipeline.cue` and run `mise exec -- ci/generate.sh`. `ci/check.sh` verifies the result
-> without modifying the checkout.
-
-There are no GitHub Actions workflows in this repository.
+> [!warning] Do not edit `.github/workflows/ci.yml` or `ci-command.yml` by hand
+> Edit `ci/cue/*.cue` and run `bash ci/cue/gen.sh`. Leave
+> [`.github/workflows/website.yml`](../.github/workflows/website.yml) alone; it is not generated
+> from this package.
